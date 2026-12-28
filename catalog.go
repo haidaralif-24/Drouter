@@ -87,8 +87,14 @@ func (c Config) validate() error {
 		if m.Tier != "free" && m.Tier != "paid" {
 			return errors.New("choose free or paid")
 		}
-		if m.Context <= 0 || m.Context > 100000000 || m.Output <= 0 || m.Output > m.Context || (!m.Chat && !m.Responses) {
-			return fmt.Errorf("check context, output and protocols for %s", m.ID)
+		if m.Context <= 0 || m.Context > 100000000 {
+			return fmt.Errorf("%s requires a context window between 1 and 100000000 tokens", m.ID)
+		}
+		if m.Output <= 0 || m.Output > m.Context {
+			return fmt.Errorf("%s requires an output limit between 1 and %d tokens", m.ID, m.Context)
+		}
+		if !m.Chat && !m.Responses {
+			return fmt.Errorf("select Chat or Responses for %s", m.ID)
 		}
 		if err := m.validateBands(); err != nil {
 			return err

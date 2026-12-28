@@ -94,6 +94,12 @@ In a second terminal, run `sed -n 's/^DROUTER_ADMIN=//p' "$HOME/.config/drouter/
 5. **Agents** — Issue an agent key and copy it when shown. Provider and model allowlists accept comma-separated IDs. Empty lists allow all eligible entries. The model allowlist refers to individual listings behind routes. Disabling an agent revokes its key. Re-enabling issues a new one.
 6. **Overview and Logs** — Start with free-only. Enable paid traffic globally only after checking agent policies and budgets. Pause stops new dispatches. Logs show recent attempts, latency and accounting without saving prompts or response bodies.
 
+### Model import limits
+
+OpenRouter imports fill **Output limit** from the provider's maximum completion tokens. When that value is missing and the context window is known, the form suggests 8,192 tokens or the context window, whichever is smaller. Verify the suggested limit against your provider. You can set a smaller cap, and syncing prices leaves your choice unchanged.
+
+If the catalog omits the context window, enter it manually. Both limits must be positive whole numbers, and output cannot exceed context. Select at least one of **Chat** or **Responses**.
+
 ### Model names
 
 | Example | Selection |
@@ -185,12 +191,12 @@ go build -trimpath -o drouter .
 The [Release workflow](.github/workflows/release.yml) runs vet, the Go race suite and installer tests for pull requests and pushes to `main`. Only pushed stable tags of the form `vMAJOR.MINOR.PATCH` publish assets. The workflow uses GitHub's built-in token. It has no VPS credentials or deployment step.
 
 1. Review the [specification](SPEC.md) and [plan](PLAN.md), update [CHANGELOG.md](CHANGELOG.md), merge the tested changes into `main` and confirm the [checks](https://github.com/haidaralif-24/Drouter/actions/workflows/release.yml) pass.
-2. From a clean checkout, choose an unused version. The example below uses `v0.1.1`.
+2. From a clean checkout, choose an unused version. The example below uses `v0.1.2`.
 
 ~~~sh
 git switch main
 git pull --ff-only origin main
-version=v0.1.1
+version=v0.1.2
 git tag -a "$version" -m "Drouter $version"
 git push origin "refs/tags/$version"
 ~~~
@@ -202,4 +208,4 @@ gh run list --workflow release.yml --limit 5
 gh release view "$version"
 ~~~
 
-Each release contains `drouter-linux-amd64`, `drouter-linux-arm64`, `drouter-darwin-amd64`, `drouter-darwin-arm64`, `install.sh`, `drouter.service` and `SHA256SUMS`. To test packaging locally without publishing, run `sh scripts/build-release.sh v0.1.1 ./release-check` with a new output directory.
+Each release contains `drouter-linux-amd64`, `drouter-linux-arm64`, `drouter-darwin-amd64`, `drouter-darwin-arm64`, `install.sh`, `drouter.service` and `SHA256SUMS`. To test packaging locally without publishing, run `sh scripts/build-release.sh v0.1.2 ./release-check` with a new output directory.

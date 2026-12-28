@@ -189,6 +189,22 @@ function edit(kind,index,seed={}){
   show((creating?'Add ':'Edit ')+kind.slice(0,-1).toLowerCase(),`<p>${h(hints[kind])}</p><form id="edit"><div class="fields">${controls}</div>
     <div class="actions"><button class="accent">Save</button>${creating?'':button('Delete','delete '+kind+' '+index,'danger')}</div></form>`)
   const form=$('#edit'), inputs=form.elements
+  if(kind==='Models'){
+    const {Context,Output,Chat,Responses}=inputs
+    for(const field of [Context,Output]){
+      field.required=true
+      field.min='1'
+      field.step='1'
+      if(field.valueAsNumber<=0)field.value=''
+    }
+    Context.max='100000000'
+    const validate=()=>{
+      Output.max=Context.validity.valid?Context.value:''
+      Chat.setCustomValidity(Chat.checked||Responses.checked?'':'Select Chat or Responses.')
+    }
+    form.addEventListener('input',validate)
+    validate()
+  }
   if(kind==='Providers'&&creating){
     inputs.Kind.onchange=()=>{inputs.ID.value=inputs.Kind.value;inputs.URL.value=presets[inputs.Kind.value]}
     inputs.Kind.onchange()
@@ -264,7 +280,7 @@ async function act(action){
     case 'import':{
       const m=discovered[arg],tier=m.Rate&&m.Rate.Input===0&&m.Rate.Output===0?'free':'paid'
       edit('Models',undefined,{ID:m.ID.split('/').pop().replace(/:free$/,'')+'-'+source+':'+tier,Provider:source,Upstream:m.ID,
-        Context:m.Context,Tools:m.Tools,Tier:tier,Enabled:false,Price:m.Rate||{}})
+        Context:m.Context,Output:m.Output,Tools:m.Tools,Tier:tier,Enabled:false,Price:m.Rate||{}})
       break
     }
   }

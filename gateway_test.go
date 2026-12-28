@@ -293,6 +293,67 @@ func TestEncryptedStateAndBackup(t *testing.T) {
 		t.Fatal("restore failed", err)
 	}
 }
+
+func TestCatalogImportLimits(t *testing.T) {
+	a, _, owner := setup(t)
+	a.client.Transport = transport(func(*http.Request) (*http.Response, error) {
+		return reply(200, `{"data":[
+			{"id":"~recursive/flint-latest:free","context_length":262144,"top_provider":{"max_completion_tokens":235929},"supported_parameters":["tools"]},
+			{"id":"small","context_length":4096,"top_provider":{"max_completion_tokens":null}},
+			{"id":"large","context_length":65536},
+			{"id":"capped","context_length":2048,"top_provider":{"max_completion_tokens":8192}},
+			{"id":"unknown"}
+		]}`)
+	})
+	w := call(a.admin(), "POST", "/admin/sync?key=a", owner, "")
+	var rows []struct {
+		ID              string
+		Context, Output int
+		Tools           bool
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &rows) != nil || len(rows) != 5 {
+		t.Fatal(w.Code, w.Body)
+	}
+	for i, want := range []int{235929, 4096, 8192, 2048, 0} {
+		if rows[i].Output != want {
+			t.Errorf("%s output = %d, want %d", rows[i].ID, rows[i].Output, want)
+		}
+	}
+	m := Model{ID: "flint-or:free", Provider: "OR", Upstream: rows[0].ID, Tier: "free",
+		Context: rows[0].Context, Output: rows[0].Output, Chat: true, Stream: true, Tools: rows[0].Tools}
+	c := fixtures()
+	c.Models = append(c.Models, m)
+	if _, err := a.configure(c); err != nil {
+		t.Fatalf("cannot save imported Flint listing: %v", err)
+	}
+	a.Config.Models[2].Output = 8192
+	if _, err := a.syncCatalog(context.Background(), "a", false); err != nil {
+		t.Fatal(err)
+	}
+	if a.Config.model(m.ID).Output != 8192 {
+		t.Fatal("sync changed the configured output limit")
+	}
+}
+
+func TestModelValidationMessages(t *testing.T) {
+	for _, tc := range []struct {
+		change func(*Model)
+		field  string
+	}{
+		{func(m *Model) { m.Context = 0 }, "context window"},
+		{func(m *Model) { m.Output = 0 }, "output limit"},
+		{func(m *Model) { m.Output = m.Context + 1 }, "output limit"},
+		{func(m *Model) { m.Chat, m.Responses = false, false }, "Chat or Responses"},
+	} {
+		c := fixtures()
+		tc.change(&c.Models[0])
+		err := c.validate()
+		if err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), freeID) {
+			t.Errorf("wanted %s and model ID, got %v", tc.field, err)
+		}
+	}
+}
+
 func TestCatalogPricingAndExpiry(t *testing.T) {
 	a, _, _ := setup(t)
 	a.Config.Models[0].Manual = false

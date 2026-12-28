@@ -174,16 +174,35 @@ func (a *App) configure(c Config) (map[string]string, error) {
 }
 
 type listing struct {
-	ID         string         `json:"id"`
-	Context    int            `json:"context_length"`
+	ID          string `json:"id"`
+	Context     int    `json:"context_length"`
+	TopProvider struct {
+		MaxCompletionTokens int `json:"max_completion_tokens"`
+	} `json:"top_provider"`
 	Parameters []string       `json:"supported_parameters"`
 	Pricing    map[string]any `json:"pricing"`
 }
 type suggestion struct {
 	ID      string
 	Context int
+	Output  int
 	Tools   bool
 	Rate    *Price
+}
+
+func (m listing) outputLimit() int {
+	limit := m.TopProvider.MaxCompletionTokens
+	if limit <= 0 {
+		// Suggest an editable cap only when the context window is known.
+		if m.Context <= 0 {
+			return 0
+		}
+		limit = 8192
+	}
+	if m.Context > 0 {
+		return min(limit, m.Context)
+	}
+	return limit
 }
 
 func priceOf(m listing, p Provider, now int64) *Price {
@@ -266,7 +285,10 @@ func (a *App) syncCatalog(ctx context.Context, key string, test bool) ([]suggest
 		}
 		rate := priceOf(v, p, a.now().Unix())
 		rates[v.ID] = rate
-		out = append(out, suggestion{v.ID, v.Context, slices.Contains(v.Parameters, "tools"), rate})
+		out = append(out, suggestion{
+			ID: v.ID, Context: v.Context, Output: v.outputLimit(),
+			Tools: slices.Contains(v.Parameters, "tools"), Rate: rate,
+		})
 	}
 	if test {
 		return out, nil

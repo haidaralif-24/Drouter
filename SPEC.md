@@ -16,6 +16,10 @@ For the owner's OpenRouter account, only one key is eligible for paid traffic. K
 
 An **agent** has a named profile and a revocable Drouter key. Store its provider, model and tier permissions, default route, exhaustion policy, budget and request limits. The eligible choices are the intersection of agent permissions, selected route, model capabilities, key permissions and remaining capacity. Enforce authorization on every request, including direct IDs and cached selections.
 
+### Imported token limits
+
+Read `context_length` and `top_provider.max_completion_tokens` when creating an import suggestion. Cap the output suggestion at the context window. If the completion limit is missing or nonpositive, suggest up to 8,192 tokens when the context is known. Leave unknown fields blank for manual entry. The dashboard validates the two integer limits and the selected protocols before saving. The server validates those fields independently, including for disabled listings. Price refreshes preserve the owner's configured limits.
+
 ## Model selection and discovery
 
 Use `<Model>-<Provider>:<tier>` as the canonical provider-specific name. Preserve model versions and use stable provider labels such as `OpenRouter`, `TokenHarbor`, `DeepSeek`, `Alibaba` and `NVIDIA`. Allow custom aliases, including `DeepSeek:DeepSeek:paid`. Resolve IDs using a stored mapping so punctuation in a model name cannot change permissions. Reject collisions. A catalog refresh must not silently reassign an existing name.
@@ -130,13 +134,13 @@ A user install places one executable in `$HOME/.local/bin` by default. The optio
 
 - **AC-01** — With no arguments, print exactly one line containing `Hello, drouter!` and exit with status 0. Use `init` for secrets and `serve` for the gateway.
 - **AC-02** — A named agent sees only its permitted models through authenticated discovery. Revocation blocks listing and invocation, including cached or guessed IDs.
-- **AC-03** — Configure the five target providers and a custom endpoint, multiple keys, tier permissions and shared quotas. Only the designated OpenRouter key can serve a paid listing.
+- **AC-03** — Configure the five target providers and a custom endpoint, multiple keys, tier permissions and shared quotas. Only the designated OpenRouter key can serve a paid listing. Import provider output limits without overwriting saved limits during sync.
 - **AC-04** — Resolve explicit, direct, pooled and virtual names without collisions. Changing a public ID cannot bypass a provider, model or tier restriction.
 - **AC-05** — Forward native Chat Completions and Responses requests with correct IDs, streaming and tool round trips. Reject incompatible calls and preserve stateful continuations.
 - **AC-06** — Demonstrate key rotation, bounded retries, durable cooldowns, shared exhaustion and per-agent stop, wait or authorized fallback. Never charge a free selection or replay partial output.
 - **AC-07** — Sync and compare provider-specific rates with manual overrides and history. Missing prices, expired allowances and price changes cannot create billable free routes.
 - **AC-08** — Concurrent paid attempts respect budgets, unresolved usage and emergency switches. Distinguish estimated costs from provider-confirmed charges.
-- **AC-09** — The owner can manage all six pages and export an agent-specific OpenCode configuration. Verify both discovery and static configuration paths with compatible clients.
+- **AC-09** — The owner can manage all six pages and export an agent-specific OpenCode configuration. Identify invalid model limits and missing protocols separately. Verify both discovery and static configuration paths with compatible clients.
 - **AC-10** — A restart preserves configuration and accounting. Verify private administration, authenticated API access, secret protection, redacted logs and a minimal health response.
 - **AC-11** — Publish the reviewed public source to `origin/main`. Version tags trigger testing and release builds. Each executable reports its release tag with `--version`.
 - **AC-12** — Install the correct architecture, reject missing or incorrect checksums before replacing a binary, preserve existing secrets and leave service activation to the owner.

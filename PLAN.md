@@ -2,6 +2,11 @@
 
 The gateway and distribution tooling are implemented. This is the shared verification record for the [acceptance criteria](SPEC.md#acceptance-criteria). Checked tasks have offline evidence. The owner will deploy to the VPS.
 
+## v0.1.1 · Model import
+
+- [x] **AC-03** — Reproduce the zero output limit on the Flint fixture. Test advertised limits, fallback values, context bounds and preservation of an edited cap on sync.
+- [x] **AC-09** — Verify the field-specific errors and the import, save, sync and enable flow in Chromium against an isolated provider fixture.
+
 ## Phase 1 · Model selection
 
 - [x] **AC-01** — Preserve the starter greeting with no arguments.

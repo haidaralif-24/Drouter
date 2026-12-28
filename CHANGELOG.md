@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.1
+
+### Fixed
+
+- Populate model imports with the provider's output limit and suggest a bounded fallback when only the context window is available.
+- Identify invalid context windows, output limits and missing protocols individually. Prevent invalid model form submissions before saving.
+
 ## v0.1.0
 
 ### Added
