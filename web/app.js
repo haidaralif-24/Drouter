@@ -1,0 +1,285 @@
+'use strict'
+const $ = selector => document.querySelector(selector)
+const dialog = $('dialog')
+const view = $('#view')
+const panel = $('#panel')
+const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, x => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[x])
+const h = escapeHTML
+const money = value => '$' + Number(value).toLocaleString('en-US',{maximumFractionDigits:6})
+const time = value => value ? new Date(value*1000).toLocaleString() : '—'
+const iconPaths = {
+  Overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  Providers:'M3 4h18v6H3z M3 14h18v6H3z M6 7h2 M6 17h2',
+  Models:'M12 2l10 6-10 6L2 8z M2 12l10 6 10-6 M2 16l10 6 10-6',
+  Routes:'M5 20V6m-3 3 3-3 3 3 M5 18c0-10 13-2 13-13m-3 3 3-3 3 3',
+  Agents:'M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M4 21a8 7 0 0 1 16 0',
+  Logs:'M3 6h3m3 0h12M3 12h3m3 0h12M3 18h3m3 0h12'
+}
+const pages = Object.keys(iconPaths)
+const descriptions = {
+  Overview:'Recent traffic and spending across your gateway.',
+  Providers:'Connect cloud APIs and manage their credentials.',
+  Models:'Published IDs and USD rates per million tokens. Automatic rates expire after 24 hours.',
+  Routes:'Group equivalent versions or create a task alias. Order sets priority within each tier.',
+  Agents:'Each agent has its own model list, limits and revocable key.',
+  Logs:'Most recent attempts first. Pending and unresolved costs are reservations.'
+}
+const presets = {
+  OpenRouter:'https://openrouter.ai/api/v1',TokenHarbor:'https://tokenharbor.ai/v1',
+  DeepSeek:'https://api.deepseek.com', Alibaba:'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+  NVIDIA:'https://integrate.api.nvidia.com/v1', Custom:''
+}
+let owner = '', state, config, page = 'Overview', noticeTimer
+const button = (label,action,style='') => `<button type="button" class="${style}" data-action="${h(action)}">${h(label)}</button>`
+const sub = (value,detail) => `${h(value)}<small>${h(detail)}</small>`
+const status = (flag,yes='Enabled',no='Disabled') => `<span class="${flag?'good':'muted'}">● ${h(flag?yes:no)}</span>`
+const bar = (title,actions='') => `<div class="bar"><h2>${h(title)}</h2><div class="actions">${actions}</div></div>`
+function notify(message){
+  const el = $('#notice')
+  if(dialog.open) dialog.append(el)
+  else document.body.append(el)
+  el.textContent=message
+  el.hidden=false
+  clearTimeout(noticeTimer)
+  noticeTimer=setTimeout(()=>el.hidden=true,5000)
+}
+async function api(path,method='GET',body){
+  const response=await fetch('/admin/'+path,{
+    method, headers:{Authorization:'Bearer '+owner,'Content-Type':'application/json'},
+    body:body===undefined?undefined:JSON.stringify(body)
+  })
+  const data=await response.json()
+  if(!response.ok) throw new Error(data.error.message)
+  return data
+}
+async function refresh(){
+  state=await api('state')
+  config=state.Config
+  $('#login').hidden=true
+  $('#shell').hidden=false
+  render()
+}
+function table(head,rows,empty='Nothing here yet.'){
+  if(!rows.length)return `<div class="empty">${h(empty)}</div>`
+  return `<div class="table"><table><thead><tr>${head.map(x=>`<th>${h(x)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(row=>`<tr>${row.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+}
+function keyStatus(k){
+  const key=state.Health['key/'+k.ID]
+  const group=state.Health['group/'+k.Provider+'/'+k.Group]
+  const until=group?.Until||key?.Until
+  if(!k.Enabled)return status(false)
+  if(key?.Invalid)return '<span class="warn">Invalid key</span>'
+  if(until>Date.now()/1000)return sub('Cooldown',time(until))
+  return status(true,'Ready')
+}
+function logs(limit){
+  return table(['Time','Agent','Request → target','Key','Result','In / out','Latency','Cost'],state.Logs.slice(-limit).reverse().map(e=>[
+    h(time(e.At)),h(e.Agent),sub(e.Model,e.Target),h(e.Key),
+    e.Status==='unresolved'?button('Reconcile','resolve '+e.ID):h(e.Status),
+    e.Input+' / '+e.Output,e.MS+' ms',money(e.Cost)
+  ]),'No requests recorded.')
+}
+function overview(){
+  const events=state.Logs
+  const free=events.filter(e=>e.Rate.Input===0).length
+  const day=new Date().toISOString().slice(0,10)
+  const spend=Object.entries(state.Spent).filter(([k])=>k.endsWith(' '+day)).reduce((sum,[,x])=>sum+x,0)
+  const success=events.filter(e=>['free','confirmed','estimated','reconciled'].includes(e.Status)).length
+  const percent=n=>events.length?Math.round(n*100/events.length)+'%':'—'
+  const numbers=[['Attempts',events.length],['Free traffic',percent(free)],['Success',percent(success)],['Today · UTC incl. holds',money(spend)]]
+  const next=!config.Providers.length?'Providers':!config.Keys.length?'Keys':!config.Models.length?'Models':!config.Agents.length?'Agents':null
+  return `<div class="tiles">${numbers.map(([k,n])=>`<article><small>${k}</small><b>${n}</b></article>`).join('')}</div>`+
+    (next?`<div class="callout"><div><h2>Set up your gateway</h2><p>Connect a provider, add a key, publish a model and issue an agent key.</p></div>${button('Add '+next.slice(0,-1).toLowerCase(),'edit '+next,'accent')}</div>`:'')+
+    bar('Provider health',button('Manage','go Providers'))+
+    table(['Provider','Status','Keys','Models','Recent average'],config.Providers.map(p=>{
+      const keys=config.Keys.filter(k=>k.Provider===p.ID)
+      const models=config.Models.filter(m=>m.Provider===p.ID)
+      const hits=events.filter(e=>models.some(m=>m.ID===e.Target))
+      return [h(p.ID),status(p.Enabled),keys.map(k=>keyStatus(k)).join(' · ')||'—',models.length,hits.length?Math.round(hits.reduce((n,e)=>n+e.MS,0)/hits.length)+' ms':'—']
+    }),'Connect your first cloud provider.')+bar('Latest activity',button('View all','go Logs'))+logs(6)
+}
+function render(){
+  $('nav').innerHTML=pages.map(p=>`<button class="${p===page?'current':''}" data-action="go ${p}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="${iconPaths[p]}"/></svg>${p}</button>`).join('')
+  $('#status').innerHTML=status(!config.Paused&&!state.Failed,'Gateway ready',state.Failed?'Storage error':'Paused')+'　 /　'+(config.AllowPaid?'Paid enabled':'Paid off')
+  let actions=page==='Overview'?button(config.Paused?'Resume':'Pause all','toggle Paused')+button(config.AllowPaid?'Disable paid':'Allow paid','toggle AllowPaid'):
+    page==='Logs'?'':button('+ Add '+page.slice(0,-1).toLowerCase(),'edit '+page,'accent')
+  const edit=(kind,i)=>button('Edit','edit '+kind+' '+i)
+  let html=`<div class="bar"><div><h1>${page}</h1><p>${descriptions[page]}</p></div><div class="actions">${actions}</div></div>`
+  if(page==='Overview') html+=overview()
+  if(page==='Providers'){
+    html+=table(['Name','Base URL','State',''],config.Providers.map((p,i)=>[
+      sub(p.Name||p.ID,p.Kind),h(p.URL),status(p.Enabled),edit(page,i)
+    ]),'Add a provider to start.')+bar('Provider keys',button('+ Add key','edit Keys'))+
+    table(['Label','Provider','Tier','Quota group','State',''],config.Keys.map((k,i)=>[
+      sub(k.Name||k.ID,k.ID),h(k.Provider),[k.Free?'Free':'',k.Paid?'Paid':''].filter(Boolean).join(' + '),h(k.Group||'—'),keyStatus(k),
+      button('Test','test '+i)+button('Sync models','sync '+i)+edit('Keys',i)
+    ]),'No credentials stored.')
+  }
+  if(page==='Models'){
+    html+='<input id="search" placeholder="Filter models or providers" aria-label="Filter models">'+table(
+      ['Public ID','Provider','Tier','Input / cached / output','Source','Status','Avg latency',''],config.Models.map((m,i)=>{
+      const p=m.Price
+      const expired=m.Until&&m.Until<Date.now()/1000||!m.Manual&&Date.now()/1000-p.At>=86400
+      const hits=state.Logs.filter(e=>e.Target===m.ID&&e.Status!=='pending')
+      const latency=hits.length?Math.round(hits.reduce((n,e)=>n+e.MS,0)/hits.length)+' ms':'—'
+      return [sub(m.ID,m.Upstream),h(m.Provider),h(m.Tier),p.Source?[p.Input,p.Cached,p.Output].map(money).join(' / '):'—',
+        sub(p.Source||'Unknown',time(p.At)),h(m.Blocked)||status(m.Enabled&&!expired,'Published',expired?'Expired':'Disabled'),latency,edit(page,i)]
+    }),'Sync models from a provider key or add a listing manually.')
+  }
+  if(page==='Routes')html+=table(['Alias','Priority order',''],config.Routes.map((r,i)=>[h(r.ID),h(r.Models.join(' → ')),edit(page,i)]),'Add a route after publishing models.')
+  if(page==='Agents')html+=table(['Agent','Policy','Daily / monthly','State',''],config.Agents.map((u,i)=>[
+    sub(u.ID,u.Default),h(u.Policy),money(u.Daily)+' / '+money(u.Monthly),status(u.Enabled,'Active','Revoked'),
+    button('OpenCode','export '+i)+edit(page,i)+(u.Enabled?button('Revoke','revoke '+i,'danger'):'')
+  ]),'Issue an agent key after configuring your models.')
+  if(page==='Logs')html+=logs(500)
+  view.innerHTML=html
+  if($('#search'))$('#search').oninput=e=>{
+    for(const row of view.querySelectorAll('tbody tr'))row.hidden=!row.textContent.toLowerCase().includes(e.target.value.toLowerCase())
+  }
+}
+
+function show(title,content){
+  panel.innerHTML=bar(title,button('Close','close'))+content
+  if(!dialog.open)dialog.showModal()
+}
+function output(title,text,description){
+  show(title,`<p>${h(description)}</p><textarea readonly rows="${text.length>100?16:3}" aria-label="${h(title)}">${h(text)}</textarea>${button('Copy','copy','accent')}`)
+}
+async function save(next){
+  const issued=await api('config','PUT',{Revision:state.Revision,Config:next})
+  dialog.close()
+  const keys=Object.values(issued)
+  if(keys.length)output('Agent key',keys.join('\n'),'Copy now. This key is shown only once. Set it as DROUTER_API_KEY in your agent environment.')
+  await refresh()
+  if(!keys.length)notify('Saved')
+}
+
+function edit(kind,index,seed={}){
+  const creating=index===undefined
+  const item=creating?{Enabled:true,Free:true,Chat:true,Stream:true, ...seed}:config[kind][index]
+  const providers=config.Providers.map(p=>p.ID)
+  const schema={
+    Providers:[['Kind','Preset',Object.keys(presets)],['Name','Display name'],['URL','HTTPS base URL','url'],['Enabled']],
+    Keys:[['Provider','Provider',providers],['Name','Label'],['Secret','API key · leave blank to keep','password'],['Group','Shared quota group'],['Priority','Priority · lower first','number'],['Models','Allowed upstream IDs','list'],['Free'],['Paid'],['Enabled']],
+    Models:[['Provider','Provider',providers],['Upstream','Exact upstream ID'],['Tier','Tier',['free','paid']],['Context','Context window','number'],['Output','Output limit','number'],['Until','Access expiry · optional','datetime-local'],['Chat'],['Responses'],['Tools'],['Stream'],['Vision'],['Enabled'],['Manual','I verified these USD rates and tier for this account','check'],['Price.Input','Input / million','number'],['Price.Cached','Cache / million','number'],['Price.Output','Output / million','number'],['Bands','Optional discounted rates · JSON array','bands']],
+    Routes:[['Models','Ordered public model IDs','list']],
+    Agents:[['Policy','Exhaustion policy',['free-only','free-first','paid-only']],['Default','Default model or route'],['Providers','Allowed provider IDs','list'],['Models','Allowed listing IDs','list'],['Daily','Daily USD','number'],['Monthly','Monthly USD','number'],['RPM','Requests / min','number'],['TPM','Token allowance / min','number'],['Concurrent','Concurrent calls','number'],['Output','Max output','number'],['Wait','Wait in seconds · 0–60','number'],['Enabled']]
+  }
+  const fields=[['ID','Stable ID · no spaces'],...schema[kind]]
+  const hints={
+    Providers:'Check the endpoint against your account and region before adding credentials.',
+    Keys:'Use separate labels for each credential. Lists are comma-separated. Blank allows all models.',
+    Models:'For OpenRouter automatic pricing, save disabled, sync on Providers, then enable. Other providers require verified rates. Only mark a listing free if usage cannot generate charges.',
+    Routes:'Use listing IDs separated by commas. Use a :free or :paid suffix to pin a tier.',
+    Agents:'Comma-separated allowlists. Blank permits all within the policy. Zero request limits are unlimited. Paid agents need both budgets. Disabling revokes the current key.'
+  }
+  const controls=fields.map(([key,label,type])=>{
+    const value=key.startsWith('Price.')?item.Price?.[key.split('.')[1]]:item[key]
+    if(type==='bands')return '<label class="wide">Optional discount bands · JSON array, see README<textarea name="Bands" rows="2">'+h(JSON.stringify(value||[]))+'</textarea></label>'
+    if(!label||type==='check')return `<label class="check ${label?'wide':''}"><input type="checkbox" name="${key}" ${value?'checked':''}>${h(label||key)}</label>`
+    if(Array.isArray(type))return `<label>${h(label)}<select name="${key}" required>${type.map(opt=>`<option ${value===opt?'selected':''}>${h(opt)}</option>`).join('')}</select></label>`
+    let val=value??(type==='number'?0:'')
+    if(type==='datetime-local')val=value?new Date(value*1000-new Date(value*1000).getTimezoneOffset()*60000).toISOString().slice(0,16):''
+    return `<label class="${['list','password','url'].includes(type)?'wide':''}">${h(label)}
+    <input name="${key}" type="${type==='list'?'text':type||'text'}" value="${h(val)}" ${key==='ID'?(creating?'required':'readonly'):''} ${type==='number'?'step="any" min="0"':''} autocomplete="off"></label>`
+  }).join('')
+  show((creating?'Add ':'Edit ')+kind.slice(0,-1).toLowerCase(),`<p>${h(hints[kind])}</p><form id="edit"><div class="fields">${controls}</div>
+    <div class="actions"><button class="accent">Save</button>${creating?'':button('Delete','delete '+kind+' '+index,'danger')}</div></form>`)
+  const form=$('#edit'), inputs=form.elements
+  if(kind==='Providers'&&creating){
+    inputs.Kind.onchange=()=>{inputs.ID.value=inputs.Kind.value;inputs.URL.value=presets[inputs.Kind.value]}
+    inputs.Kind.onchange()
+  }
+  form.onsubmit=async event=>{
+    event.preventDefault()
+    const next=structuredClone(config),record=creating?{}:structuredClone(item)
+    for(const [key,label,type] of fields){
+      const input=inputs.namedItem(key)
+      let v=input.value.trim()
+      if(input.type==='checkbox')v=input.checked
+      if(type==='number')v=Number(v)
+      if(type==='bands'){
+        try{v=JSON.parse(v||'[]');if(!Array.isArray(v))throw Error()}
+        catch{notify('Use a JSON array for discount bands');return}
+      }
+      if(type==='list')v=v.split(',').map(id=>id.trim()).filter(Boolean)
+      if(type==='datetime-local')v=v?Math.floor(new Date(v).getTime()/1000):0
+      if(key.startsWith('Price.')){record.Price??={};record.Price[key.split('.')[1]]=v}
+      else record[key]=v
+    }
+    if(kind==='Models'&&record.Manual)record.Blocked=''
+    if(creating)next[kind].push(record)
+    else next[kind][index]=record
+    try{await save(next)}catch(e){notify(e.message)}
+  }
+}
+
+let discovered=[],source
+async function act(action){
+  const [verb,arg,index]=action.split(' ')
+  const next=structuredClone(config)
+  switch(verb){
+    case 'go':page=arg;render();break
+    case 'close':dialog.close();break
+    case 'copy':await navigator.clipboard.writeText($('textarea').value);notify('Copied');break
+    case 'edit':edit(arg,index);break
+    case 'delete':
+      if(confirm('Delete this entry?')){next[arg].splice(Number(index),1);await save(next)}
+      break
+    case 'revoke':
+      if(confirm('Revoke this key immediately?')){next.Agents[arg].Enabled=false;await save(next)}
+      break
+    case 'toggle':
+      if(arg==='AllowPaid'&&!next.AllowPaid&&!confirm('Allow budgeted paid traffic for authorized agents?'))return
+      next[arg]=!next[arg];await save(next);break
+    case 'resolve':{
+      const answer=prompt('Verified charge in USD for this attempt')
+      if(answer?.trim()&&Number.isFinite(Number(answer))){
+        await api('resolve','POST',{ID:arg,Cost:Number(answer)});await refresh()
+      }
+      break
+    }
+    case 'export':{
+      const data=await api('export?agent='+encodeURIComponent(config.Agents[arg].ID))
+      output('OpenCode configuration',JSON.stringify(data,null,2),'Static model list. Set DROUTER_API_KEY separately and adjust the base URL for remote clients.')
+      break
+    }
+    case 'test':case 'sync':{
+      const key=config.Keys[arg]
+      const rows=await api('sync?key='+encodeURIComponent(key.ID)+'&test='+(verb==='test'?1:0),'POST')
+      if(verb==='test'){notify('Catalog accessible · '+rows.length+' models. Inference permission untested.');return}
+      await refresh()
+      discovered=rows;source=key.Provider
+      show('Provider catalog',`<p>Saved listings refreshed. Choose a model to register.</p>
+        <input id="filter" placeholder="Filter by upstream ID" aria-label="Filter by upstream ID"><div id="results"></div>`)
+      const filter=()=>{
+        const query=$('#filter').value.toLowerCase()
+        $('#results').innerHTML=discovered.map((m,i)=>m.ID.toLowerCase().includes(query)?button(m.ID,'import '+i):'').join(' ')
+      }
+      $('#filter').oninput=filter;filter();break
+    }
+    case 'import':{
+      const m=discovered[arg],tier=m.Rate&&m.Rate.Input===0&&m.Rate.Output===0?'free':'paid'
+      edit('Models',undefined,{ID:m.ID.split('/').pop().replace(/:free$/,'')+'-'+source+':'+tier,Provider:source,Upstream:m.ID,
+        Context:m.Context,Tools:m.Tools,Tier:tier,Enabled:false,Price:m.Rate||{}})
+      break
+    }
+  }
+}
+document.addEventListener('click',async event=>{
+  const target=event.target.closest('[data-action]')
+  if(!target)return
+  target.disabled=true
+  try{await act(target.dataset.action)}catch(e){notify(e.message)}finally{target.disabled=false}
+})
+$('#unlock').onsubmit=async e=>{
+  e.preventDefault()
+  owner=e.target.elements.owner.value.trim()
+  try{await refresh();e.target.reset()}catch(err){owner='';notify(err.message)}
+}
+$('#refresh').onclick=()=>refresh().catch(e=>notify(e.message))
+$('#logout').onclick=()=>location.reload()
+dialog.onclose=()=>{if(!dialog.open)panel.replaceChildren()}

@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Verify gateway and installer
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+          sh scripts/test-install.sh
+
+  publish:
+    needs: check
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Build and verify release files
+        run: |
+          sh scripts/build-release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          sha256sum --check SHA256SUMS
+          test "$(./drouter-linux-amd64 --version)" = "Drouter $GITHUB_REF_NAME"
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/release/"* \
+            --verify-tag --title "Drouter $GITHUB_REF_NAME" --generate-notes \
+            --notes "Download install.sh and run sh install.sh for a user install. See the [VPS guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#install-on-a-linux-vps) for systemd."

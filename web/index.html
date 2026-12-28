@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drouter · Gateway</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true"><symbol id="mark" viewBox="0 0 36 36"><path fill="currentColor" d="M3 4h14a14 14 0 0 1 0 28H3l8-8h6a6 6 0 0 0 0-12h-6z"/><path fill="currentColor" d="M2 12l7 6-7 6z"/></symbol></svg>
+<section id="login">
+<form id="unlock">
+<svg width="44" height="44"><use href="#mark"/></svg>
+<h1>Drouter</h1>
+<p>Sign in with your private dashboard key.</p>
+<label>Owner key<input name="owner" type="password" required autocomplete="current-password" autofocus></label>
+<button class="accent">Open dashboard →</button>
+</form>
+</section>
+<div id="shell" hidden>
+<aside>
+<strong><svg width="32" height="32"><use href="#mark"/></svg> Drouter</strong>
+<nav></nav>
+<footer><span>Personal gateway</span><button id="logout">Lock dashboard</button></footer>
+</aside>
+<main>
+<header><span id="status"></span><button id="refresh">↻ Refresh</button></header>
+<div id="view"></div>
+</main>
+</div>
+<dialog><div id="panel"></div></dialog>
+<div id="notice" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Changelog
+
+## v0.1.0
+
+### Added
+
+- Preserved the original command-line greeting and added credential generation and gateway serving commands.
+- Added per-agent discovery, explicit and pooled model selection, native Chat Completions and Responses forwarding, streaming, function calls and continuation routing.
+- Added provider presets, custom HTTPS endpoints, key rotation, shared cooldowns and tier restrictions.
+- Added OpenRouter price sync, owner-maintained rates, discount bands, budget reservations and usage reconciliation.
+- Added an embedded six-page dashboard, static OpenCode export, encrypted state and offline regression tests.
+- Added release builds for Linux and macOS on x86-64 and ARM64 with `drouter --version` and SHA-256 manifests.
+- Added a GitHub Actions workflow for main and pull request checks and tagged releases.
+- Added a user installer and optional Linux systemd setup that preserves credentials on upgrades.
+
+### Documentation
+
+- Documented setup, pricing limitations, provider references, backup and restore, owner-managed deployment and acceptance evidence.

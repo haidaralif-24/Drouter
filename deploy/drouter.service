@@ -1,0 +1,24 @@
+[Unit]
+Description=Drouter personal AI gateway
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=drouter
+StateDirectoryMode=0700
+EnvironmentFile=/etc/drouter/credentials
+Environment=DROUTER_STATE=/var/lib/drouter/gateway.state
+ExecStart=/usr/local/bin/drouter serve
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=40
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
