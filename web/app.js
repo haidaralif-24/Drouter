@@ -109,7 +109,7 @@ function overview(){
   const free=events.filter(e=>e.Rate.Input===0).length
   const day=new Date().toISOString().slice(0,10)
   const spend=Object.entries(state.Spent).filter(([k])=>k.endsWith(' '+day)).reduce((sum,[,x])=>sum+x,0)
-  const success=events.filter(e=>['free','confirmed','estimated','reconciled'].includes(e.Status)).length
+  const success=events.filter(e=>e.Outcome?e.Outcome==='completed':['free','confirmed','estimated','reconciled'].includes(e.Status)).length
   const percent=n=>events.length?Math.round(n*100/events.length)+'%':'—'
   const numbers=[['Attempts',events.length],['Free traffic',percent(free)],['Success',percent(success)],['Today · UTC incl. holds',money(spend)]]
   const next=!config.Providers.length?'Providers':!config.Keys.length?'Keys':!config.Models.length?'Models':!config.Agents.length?'Agents':null
@@ -170,6 +170,7 @@ function render(){
   }
   const actions=page==='Overview'?button(config.Paused?'Resume':'Pause all','toggle Paused')+button(config.AllowPaid?'Disable paid':'Allow paid','toggle AllowPaid'):
     page==='Providers'?button('Import credentials','uploadKeys')+(config.Providers.length?button('Export credentials','downloadKeys'):'')+button('+ Add provider','edit Providers','accent'):
+    page==='Models'?button('Discover models','discover')+button('+ Add model','edit Models','accent'):
     page==='Logs'?'':button('+ Add '+page.slice(0,-1).toLowerCase(),'edit '+page,'accent')
   const edit=(kind,i)=>button('Edit','edit '+kind+' '+i)
   let html=`<div class="bar"><div><h1>${page}</h1><p>${descriptions[page]}</p></div><div class="actions">${actions}</div></div>`
@@ -239,7 +240,7 @@ function edit(kind,index,seed={}){
   const hints={
     Providers:'Check the endpoint against your account and region before adding credentials.',
     Keys:'Choose Paid only for keys with paid access. Separate upstream IDs with commas or leave blank for all models.',
-    Models:'For OpenRouter automatic pricing, save disabled, sync on Providers, then enable. Other providers require verified rates. Only mark a listing free if usage cannot generate charges.',
+    Models:'Save OpenRouter imports disabled, review the rate, then enable. If a sync is required, use Discover models. Other providers require verified rates. Only mark a listing free if usage cannot generate charges.',
     Routes:'Separate model IDs with commas. Use :free or :paid to pin a tier. Smart routes prefer the last model in each tier for images, high reasoning, requests ≥ 8 KiB or output requests ≥ 2,048 tokens. Free models still go first.',
     Agents:'Comma-separated allowlists. Blank permits all within the policy. Zero request limits are unlimited. Paid agents need both budgets. Disabling revokes the current key.'
   }
@@ -405,6 +406,47 @@ function importCredentials(){
 }
 
 let discovered=[],source
+function showCatalog(catalogs,initial){
+  const providers=config.Providers.filter(p=>p.Enabled)
+  if(!providers.length){notify('Enable a provider to discover models.');return}
+  show('Discover models',`<div class="transfer">
+    <p>Catalogs refresh every six hours. Review prices and permissions before enabling a listing.</p>
+    <div class="actions"><select id="catalog" aria-label="Provider catalog">${providers.map(p=>
+      `<option value="${h(p.ID)}" ${initial===p.ID?'selected':''}>${h(p.Name&&p.Name!==p.ID?p.Name+' · '+p.ID:p.ID)}</option>`).join('')}</select>
+      <div id="sync-now"></div></div>
+    <small id="catalog-status"></small>
+    <input id="filter" placeholder="Filter by upstream ID" aria-label="Filter by upstream ID">
+    <div id="results"></div></div>`)
+  const filter=()=>{
+    const query=$('#filter').value.trim().toLowerCase()
+    const registered=new Map()
+    config.Models.forEach((m,i)=>{if(m.Provider===source)registered.set(m.Upstream,i)})
+    $('#results').innerHTML=discovered.map((m,i)=>{
+      if(!m.ID.toLowerCase().includes(query))return ''
+      const existing=registered.get(m.ID)
+      const action=existing===undefined?'import '+i:'edit Models '+existing
+      const price=m.Rate?money(m.Rate.Input)+' in / '+money(m.Rate.Output)+' out per million':'Verify price'
+      const details=[m.Context?m.Context.toLocaleString()+' context':'',m.Tools?'Tools':'',m.Vision?'Vision':'',price]
+      return `<div class="catalog-row">${button(m.ID,action)}<small>${existing===undefined?'New':'Registered'} · ${details.filter(Boolean).join(' · ')}</small></div>`
+    }).join('')||'<p>No matching models.</p>'
+  }
+  const load=()=>{
+    source=$('#catalog').value
+    const snapshot=Object.hasOwn(catalogs,source)?catalogs[source]:null
+    discovered=snapshot?.Rows||[]
+    const idx=config.Keys.findIndex(k=>k.Provider===source&&keyHealth(k)==='Ready')
+    const note=idx<0?'Enable a healthy key to refresh.':'No catalog yet. Sync now or check back shortly.'
+    const info=snapshot?.At?discovered.length+' models · '+time(snapshot.At)+' · '+snapshot.Key:note
+    $('#catalog-status').textContent=snapshot?.Error?'Refresh failed · '+snapshot.Error+' · '+info:info
+    $('#sync-now').innerHTML=idx<0?'':button('Sync now','sync '+idx)
+    $('#filter').value=''
+    filter()
+  }
+  $('#catalog').onchange=load
+  $('#filter').oninput=filter
+  load()
+}
+
 async function act(action){
   const [verb,arg,index]=action.split(' ')
   const next=structuredClone(config)
@@ -439,24 +481,19 @@ async function act(action){
       output('OpenCode configuration',JSON.stringify(data,null,2),'Static model list. Set DROUTER_API_KEY separately and adjust the base URL for remote clients.')
       break
     }
+    case 'discover':showCatalog(await api('catalogs'));break
     case 'test':case 'sync':{
       const key=config.Keys[arg]
       const rows=await api('sync?key='+encodeURIComponent(key.ID)+'&test='+(verb==='test'?1:0),'POST')
       if(verb==='test'){notify('Catalog accessible · '+rows.length+' models. Inference permission untested.');return}
       await refresh()
-      discovered=rows;source=key.Provider
-      show('Provider catalog',`<p>Saved listings refreshed. Choose a model to register.</p>
-        <input id="filter" placeholder="Filter by upstream ID" aria-label="Filter by upstream ID"><div id="results"></div>`)
-      const filter=()=>{
-        const query=$('#filter').value.toLowerCase()
-        $('#results').innerHTML=discovered.map((m,i)=>m.ID.toLowerCase().includes(query)?button(m.ID,'import '+i):'').join(' ')
-      }
-      $('#filter').oninput=filter;filter();break
+      showCatalog(await api('catalogs'),key.Provider)
+      break
     }
     case 'import':{
-      const m=discovered[arg],tier=m.Rate&&m.Rate.Input===0&&m.Rate.Output===0?'free':'paid'
+      const m=discovered[arg],tier=m.Rate&&m.Rate.Input===0&&m.Rate.Output===0&&!m.Rate.Cached?'free':'paid'
       edit('Models',undefined,{ID:m.ID.split('/').pop().replace(/:free$/,'')+'-'+source+':'+tier,Provider:source,Upstream:m.ID,
-        Context:m.Context,Output:m.Output,Tools:m.Tools,Tier:tier,Enabled:false,Price:m.Rate||{}})
+        Context:m.Context,Output:m.Output,Tools:m.Tools,Vision:m.Vision,Tier:tier,Enabled:false,Price:m.Rate||{}})
       break
     }
   }

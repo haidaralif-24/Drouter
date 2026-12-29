@@ -9,7 +9,7 @@ Each phase has a Git checkpoint named `phase-N-v0.2.0`. Install the combined `v0
 - [x] **Phase 5 · AC-14** — Enable opt-in complexity routing within each permitted tier. Preserve fixed routes, pinned continuations and paid gates.
 - [x] **Phase 6 · AC-15** — Compare attempts, errors, tokens, latency, spend and holds across models, providers and agents.
 - [x] **Phase 7 · AC-16** — Display provider-reported balances and allowances without exposing keys or assuming unsupported providers are free.
-- [ ] **Phase 8 · AC-17** — Refresh available models and metadata automatically. Require review before publishing new listings.
+- [x] **Phase 8 · AC-17** — Refresh available models and metadata automatically. Require review before publishing new listings.
 
 ## v0.1.3 · Credential transfer
 
@@ -65,6 +65,6 @@ Each phase has a Git checkpoint named `phase-N-v0.2.0`. Install the combined `v0
 
 ## Evidence and future work
 
-The offline suite is in [gateway_test.go](gateway_test.go). Run the [verification commands](README.md#verification) after changes. No live provider credentials are needed. Keep billable tests opt-in.
+The offline suite includes [gateway tests](gateway_test.go), [smart routing](smart_test.go), [analytics](scripts/analytics.test.mjs), [balances](balance_test.go) and [catalog discovery](discovery_test.go). Run the [verification commands](README.md#verification) after changes. No live provider credentials are needed. Keep billable tests opt-in.
 
 Later options include weighted or latency-based routing, asynchronous queues, scheduled paid access, notifications, configuration import, embeddings and limited protocol translation. Reconsider SQLite if the encrypted snapshot becomes a throughput limit. Ask before adding any dependencies.

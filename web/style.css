@@ -85,3 +85,8 @@ textarea{font:13px/1.5 monospace;resize:vertical}dialog button{margin:4px 0}
 .segments button:hover,.segments .selected{background:#203630;color:var(--mint)}
 #period{width:auto;margin:0;padding:7px 10px;font-size:13px}
 .note{margin-top:10px}
+#catalog{flex:1;min-width:145px;margin:0}
+#results{max-height:42svh;overflow:auto}
+.catalog-row{padding:10px 2px;border-top:1px solid var(--line)}
+.catalog-row button{max-width:100%;text-align:left;overflow-wrap:anywhere;padding:5px 9px}
+.catalog-row small{margin:4px 0 0}

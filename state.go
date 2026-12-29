@@ -91,7 +91,9 @@ type minute struct {
 	Calls, Tokens int
 }
 type App struct {
-	mu sync.Mutex
+	catalogs map[string]catalogSnapshot
+	discover chan struct{}
+	mu       sync.Mutex
 	State
 	path   string
 	seal   cipher.AEAD
@@ -130,7 +132,7 @@ func openApp(path, master, owner string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{path: path, seal: seal, owner: digest(owner), now: time.Now,
+	a := &App{catalogs: map[string]catalogSnapshot{}, discover: make(chan struct{}, 1), path: path, seal: seal, owner: digest(owner), now: time.Now,
 		next: map[string]int{}, active: map[string]int{}, rates: map[string]minute{},
 		client: &http.Client{Timeout: 150 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		State: State{Config: Config{Providers: []Provider{}, Keys: []Key{}, Models: []Model{}, Agents: []Agent{}, Routes: []Route{}},

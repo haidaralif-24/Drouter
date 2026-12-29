@@ -2,7 +2,7 @@
 
 Drouter gives your agents one OpenAI-compatible endpoint for multiple cloud providers. It pools keys, publishes a different model list for each agent and keeps paid traffic off until you enable it. The dashboard and gateway ship in one executable.
 
-[Releases](https://github.com/haidaralif-24/Drouter/releases) · [Install on a VPS](#install-on-a-linux-vps) · [Run locally](#run-locally) · [Configure an agent](#configure-your-first-agent) · [Transfer credentials](#transfer-provider-credentials) · [Upgrade](#upgrade-or-roll-back) · [Publish a release](#publish-a-release)
+[Releases](https://github.com/haidaralif-24/Drouter/releases) · [Install on a VPS](#install-on-a-linux-vps) · [Run locally](#run-locally) · [Configure an agent](#configure-your-first-agent) · [Smart routes and monitoring](#smart-routes-and-monitoring) · [Transfer credentials](#transfer-provider-credentials) · [Upgrade](#upgrade-or-roll-back) · [Publish a release](#publish-a-release)
 
 | Interface | Address on the host | Access |
 | --- | --- | --- |
@@ -89,12 +89,46 @@ In a second terminal, run `sed -n 's/^DROUTER_ADMIN=//p' "$HOME/.config/drouter/
 
 1. **Providers** — Click **+ Add provider**, choose a preset or custom HTTPS endpoint and check the URL against your account and region. Alibaba defaults to Singapore. Save, open the provider card, then click **+ Add key**. Enter the API key, choose its tier and save. Repeat for each key.
 2. **Test and sync** — Test reads the catalog without sending prompts. A public catalog can succeed even when the key lacks inference access. Sync refreshes registered listings and lets you import a model. For providers without a compatible models endpoint, register the exact upstream ID manually.
-3. **Models** — Choose a stable public ID, actual context and output limits, protocols and capabilities. For automatic OpenRouter rates, save disabled, sync again using an eligible key, review the rate and enable. For other providers, verify rates and entitlements before checking the manual confirmation. Set expiry for temporary allowances. Never mark a trial free if it rolls into paid usage automatically.
+3. **Models** — Choose a stable public ID, actual context and output limits, protocols and capabilities. For automatic OpenRouter rates, save disabled, sync if required, review the rate and enable. For other providers, verify rates and entitlements before checking the manual confirmation. Set expiry for temporary allowances. Never mark a trial free if it rolls into paid usage automatically.
 4. **Routes** — Optionally group listings by equivalent model version or task. Enter public listing IDs in priority order, separated by commas. A free and paid mix is allowed only on an alias without a tier suffix.
 5. **Agents** — Issue an agent key and copy it when shown. Provider and model allowlists accept comma-separated IDs. Empty lists allow all eligible entries. The model allowlist refers to individual listings behind routes. Disabling an agent revokes its key. Re-enabling issues a new one.
 6. **Overview and Logs** — Start with free-only. Enable paid traffic globally only after checking agent policies and budgets. Pause stops new dispatches. Logs show recent attempts, latency and accounting without saving prompts or response bodies.
 
-### Manage provider keys
+## Smart routes and monitoring
+
+The [v0.2.0 release](https://github.com/haidaralif-24/Drouter/releases/tag/v0.2.0) combines phases 5–8. Install it once. The four `phase-N-v0.2.0` tags mark individual changes for review.
+
+### Phase 5 · Smart routing
+
+In **Routes → Add route**, enter an alias such as `coding:free`, list two or more registered model IDs from lightest to strongest, then check **Smart routing**. Select that alias in your agent. With `small-OR:free,large-OR:free`, a short chat prefers the first model. A request with high reasoning effort prefers the second. Check **Logs** for the actual destination and reason.
+
+Smart routing reverses the preference order within each tier for an image, high or xhigh reasoning effort, a request body of at least 8 KiB (including tool definitions), or an explicit output request of at least 2,048 tokens. These are local rules. There is no extra model call. Existing routes stay ordered. Free candidates still precede paid candidates, and a free-only agent or `:free` route cannot switch to paid. For a mixed route, list the lightest model first within each tier and use an alias without a tier suffix.
+
+### Phase 6 · Usage analytics
+
+On **Overview**, group by actual model, provider or agent. Select 24 hours, 7 days or all retained attempts. Retries count separately. Compare failures, reported input and output tokens, cached input, mean latency, the 95th percentile (P95), spend and outstanding holds. Spend includes estimates. Token totals include only usage received from providers. The window uses the retained log (normally 500 attempts), so it can cover less than the chosen period. Older events without a provider are grouped under Unknown.
+
+### Phase 7 · Provider balances
+
+Open **Providers → provider card → Balance** next to an enabled key. The dialog checks again every minute while open after a successful response. **Refresh balance** retries immediately. Figures are informational and never change tiers, budgets or key selection.
+
+| Supported preset endpoint | What the dashboard can show |
+|---|---|
+| [OpenRouter](https://openrouter.ai/docs/api/reference/limits) | Account USD balance when authorized, remaining key cap and remaining daily free requests when available. Keys may share an account. Never add these figures together. |
+| [DeepSeek](https://api-docs.deepseek.com/api/get-user-balance) | Each reported USD or CNY account balance, shown separately. |
+| [Token Harbor](https://tokenharbor.ai/docs/api/allowance) | Remaining free and active Pass allowances in percent. |
+
+Missing figures mean the provider did not supply a usable value. Use the provider console for Alibaba Cloud, NVIDIA, custom URLs and unsupported billing data. Keep using inference keys for inference.
+
+### Phase 8 · Automatic discovery
+
+Open **Models → Discover models**. Choose a provider, filter by upstream ID, and select a new entry to review it. The list shows the last successful refresh and the key used. **Sync now** checks the first ready key. Use **Providers → provider card → Sync models** to choose a specific key. A catalog can include models your account cannot call.
+
+Drouter checks enabled providers on startup, when a configuration save leaves a provider without a cached catalog, and every six hours. It reads `GET /models` using one eligible key per provider. Discovered entries live in memory. A failed scheduled refresh leaves the last successful suggestions visible with a warning. The gateway keeps your configured limits and capabilities, even when provider suggestions change.
+
+New imports start disabled. Drouter can fill verified OpenRouter prices from a fresh catalog. If you see **Sync required**, sync the provider again. Check the exact model, tier, rates and access before enabling. For other providers, verify pricing manually. Discovery never publishes models to agents on its own.
+
+## Manage provider keys
 
 Open **Providers** and click a provider card to see only its keys. Each new key gets a suggested unique ID. You can change it before saving and edit the label later. **Edit** lets you change permissions, replace the secret, disable the key or delete it. Leave the secret blank when editing to keep the current value.
 
@@ -221,12 +255,12 @@ For dashboard changes, also run `pnpm exec node --check web/app.js` and `pnpm ex
 The [Release workflow](.github/workflows/release.yml) runs vet, the Go race suite and installer tests for pull requests and pushes to `main`. Only pushed stable tags of the form `vMAJOR.MINOR.PATCH` publish assets. The workflow names the release run after the tag and checks that both the installer and executable use that version. It uses GitHub's built-in token. It has no VPS credentials or deployment step.
 
 1. Review the [specification](SPEC.md) and [plan](PLAN.md), update [CHANGELOG.md](CHANGELOG.md), merge the tested changes into `main` and confirm the [checks](https://github.com/haidaralif-24/Drouter/actions/workflows/release.yml) pass.
-2. From a clean checkout, choose an unused version. The example below uses `v0.1.4`.
+2. From a clean checkout, choose an unused version. The example below uses `v0.2.1`.
 
 ~~~sh
 git switch main
 git pull --ff-only origin main
-version=v0.1.4
+version=v0.2.1
 git tag -a "$version" -m "Drouter $version"
 git push origin "refs/tags/$version"
 ~~~
@@ -238,4 +272,4 @@ gh run list --workflow release.yml --limit 5
 gh release view "$version"
 ~~~
 
-Each release contains `drouter-linux-amd64`, `drouter-linux-arm64`, `drouter-darwin-amd64`, `drouter-darwin-arm64`, `install.sh`, `drouter.service` and `SHA256SUMS`. To test packaging locally without publishing, run `sh scripts/build-release.sh v0.1.4 ./release-check` with a new output directory.
+Each release contains `drouter-linux-amd64`, `drouter-linux-arm64`, `drouter-darwin-amd64`, `drouter-darwin-arm64`, `install.sh`, `drouter.service` and `SHA256SUMS`. To test packaging locally without publishing, run `sh scripts/build-release.sh v0.2.1 ./release-check` with a new output directory.

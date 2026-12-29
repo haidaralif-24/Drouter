@@ -97,6 +97,16 @@ New agents default to `free-only`. The owner can select `free-first` for authori
 
 Show ready, cooling down, invalid and disabled states. Treat exhaustion as a cooldown. Replace a rejected credential to clear its invalid state. Manual disablement survives restarts.
 
+### Request complexity
+
+A Smart route is an opt-in ordered list from lightest to strongest. Reverse the model order within each tier for vision, high or xhigh reasoning, at least 8 KiB of raw JSON or at least 2,048 explicit output tokens. Preserve per-model key priorities, original continuation pins, agent permissions and tier order. Log only the decision label alongside the chosen target.
+
+### Monitoring and discovery
+
+Use the retained attempts as the data source for the [usage breakdown](README.md#phase-6--usage-analytics). Record provider and execution outcome at dispatch and completion independently of financial reconciliation. Check only the [documented provider endpoints](README.md#phase-7--provider-balances) while the owner requests balance monitoring. Missing responses convey no spending authority.
+
+Discover model metadata on startup, after configuration changes for uncached providers, and at six-hour intervals. Select one healthy key per enabled provider and retain only the latest successful suggestions in memory. Invalidate suggestions after provider changes or rotation of the source key. Only the owner can view them. Imported listings start disabled. Keep configured capabilities and limits under owner control and never use a client-supplied automatic price.
+
 ## Pricing and spending
 
 Treat pricing, account entitlements and key permissions as separate inputs. A free trial that can automatically convert to paid service is unsafe for a free-only route. Require verified zero-cost behavior for all reachable options. An unknown rate stays unclassified and unavailable for automatic routing until verified.
@@ -121,10 +131,10 @@ Use per-agent daily and monthly limits plus a global paid-traffic switch. Reserv
 
 | Page | Owner actions |
 | --- | --- |
-| Overview | Check provider health, latency, success rate, free share and spend. Pause traffic or disable paid calls. |
-| Providers | Add an endpoint and select its card to manage only its keys. Set tiers and quota groups, inspect health, test access and sync models per key. Export and import encrypted credentials. |
+| Overview | Compare retained usage, latency, failures, tokens, spend and holds. Check provider health. Pause traffic or disable paid calls. |
+| Providers | Add an endpoint and select its card to manage only its keys. Set tiers and quota groups, inspect health, test access and sync models per key. Monitor supported balances. Export and import encrypted credentials. |
 | Models | Sync, filter, compare equivalent offerings by price and latency, override rates and publish IDs. |
-| Routes | Build pools with ordered listings. Configure capabilities on Models. |
+| Routes | Build ordered or smart routes. Configure capabilities on Models. |
 | Agents | Issue or revoke keys, edit budgets and exhaustion policies, preview the agent's list and export client settings. |
 | Logs | Inspect time, agent, selected route, provider, key label, attempts, error, tokens and cost without logging secrets or prompt and response bodies by default. |
 
@@ -154,3 +164,4 @@ A user install places one executable in `$HOME/.local/bin` by default. The optio
 - **AC-14** — Smart routes prefer stronger models for demanding requests, only within each eligible tier. Preserve direct selections, protocol checks, rotation, continuation pins and budgets. Show the decision in Logs.
 - **AC-15** — Aggregate retained attempts by provider, model or agent and time window. Track failures independently of billing. Separate estimated and settled spend from outstanding reservations. Never retain prompts for analytics.
 - **AC-16** — Show account, key and allowance figures separately. Use owner-only read requests to supported provider endpoints. Never infer spending authorization from a balance.
+- **AC-17** — Discover listings without automatic publication. Preserve owner choices, verified pricing rules and the last successful suggestions on scheduled errors. Reject stale responses after key or provider changes.

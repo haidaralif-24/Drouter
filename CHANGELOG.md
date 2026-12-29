@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.0
+
+### Added
+
+- Phase 5 adds optional smart routes that choose model order by request complexity and show the reason in Logs.
+- Phase 6 adds usage analytics by model, provider and agent. The dashboard footer shows the running version.
+- Phase 7 adds read-only OpenRouter and DeepSeek balance checks and Token Harbor allowance monitoring.
+- Phase 8 automatically checks enabled providers for available models and shows suggestions in Models. Only the owner can publish them.
+
+Existing routes remain ordered. Upgrading starts background catalog checks on enabled providers with usable keys. Existing encrypted state is compatible. Older events lack provider attribution. Back up state before upgrading. Rolling back removes smart routing behavior.
+
 ## v0.1.3
 
 ### Added

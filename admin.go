@@ -8,11 +8,11 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 //go:embed web/*
@@ -29,6 +29,13 @@ func (a *App) admin() http.Handler {
 		}
 		if r.Method == "POST" && r.URL.Path == "/admin/credentials/import" {
 			a.importCredentials(w, r)
+			return
+		}
+		if r.Method == "GET" && r.URL.Path == "/admin/catalogs" {
+			a.mu.Lock()
+			snapshots := maps.Clone(a.catalogs)
+			a.mu.Unlock()
+			send(w, 200, snapshots)
 			return
 		}
 		if r.Method == "POST" && r.URL.Path == "/admin/balance" {
@@ -148,6 +155,19 @@ func (a *App) configure(c Config) (map[string]string, error) {
 			m.Price = Price{}
 			m.Blocked = "Sync required"
 			m.Enabled = false
+			// Seed new listings from a verified snapshot, never a client-supplied price.
+			snapshot := a.catalogs[m.Provider]
+			if prev.ID == "" && snapshot.Error == "" && c.provider(m.Provider) == a.Config.provider(m.Provider) && !rotated[snapshot.Key] && c.key(snapshot.Key).Enabled {
+				for _, row := range snapshot.Rows {
+					if row.ID == m.Upstream && row.Rate != nil && a.now().Unix()-row.Rate.At < 86400 {
+						m.Price = *row.Rate
+						if m.priced() {
+							m.Blocked = ""
+						}
+						break
+					}
+				}
+			}
 		} else {
 			m.Price = prev.Price
 			m.Blocked = prev.Blocked
@@ -179,11 +199,21 @@ func (a *App) configure(c Config) (map[string]string, error) {
 	for id := range rotated {
 		delete(a.Health, "key/"+id)
 	}
+	for id, snapshot := range a.catalogs {
+		k := c.key(snapshot.Key)
+		if !k.Enabled || k.Provider != id || rotated[k.ID] || c.provider(id) != a.Config.provider(id) {
+			delete(a.catalogs, id)
+		}
+	}
 	a.Config = c
 	a.Hashes = hashes
 	a.Revision++
 	if a.save() != nil {
 		return nil, errors.New("storage unavailable")
+	}
+	select {
+	case a.discover <- struct{}{}:
+	default:
 	}
 	return issued, nil
 }
@@ -194,15 +224,18 @@ type listing struct {
 	TopProvider struct {
 		MaxCompletionTokens int `json:"max_completion_tokens"`
 	} `json:"top_provider"`
+	Architecture struct {
+		Input []string `json:"input_modalities"`
+	} `json:"architecture"`
 	Parameters []string       `json:"supported_parameters"`
 	Pricing    map[string]any `json:"pricing"`
 }
 type suggestion struct {
-	ID      string
-	Context int
-	Output  int
-	Tools   bool
-	Rate    *Price
+	ID            string
+	Context       int
+	Output        int
+	Tools, Vision bool
+	Rate          *Price
 }
 
 func (m listing) outputLimit() int {
@@ -298,11 +331,14 @@ func (a *App) syncCatalog(ctx context.Context, key string, test bool) ([]suggest
 		if !validID(v.ID) {
 			continue
 		}
+		if _, duplicate := rates[v.ID]; duplicate {
+			return nil, errors.New("duplicate model ID in provider catalog")
+		}
 		rate := priceOf(v, p, a.now().Unix())
 		rates[v.ID] = rate
 		out = append(out, suggestion{
 			ID: v.ID, Context: v.Context, Output: v.outputLimit(),
-			Tools: slices.Contains(v.Parameters, "tools"), Rate: rate,
+			Tools: slices.Contains(v.Parameters, "tools"), Vision: slices.Contains(v.Architecture.Input, "image"), Rate: rate,
 		})
 	}
 	if test {
@@ -310,8 +346,13 @@ func (a *App) syncCatalog(ctx context.Context, key string, test bool) ([]suggest
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if p != a.Config.provider(p.ID) || a.Config.key(k.ID).Secret != k.Secret {
+	current := a.Config.key(k.ID)
+	if p != a.Config.provider(p.ID) || !current.Enabled || current.Provider != p.ID || current.Secret != k.Secret {
 		return nil, errors.New("provider changed, retry")
+	}
+	a.catalogs[p.ID] = catalogSnapshot{Key: k.ID, At: a.now().Unix(), Rows: out}
+	if p.Kind != "OpenRouter" {
+		return out, nil
 	}
 	changed := false
 	for i, m := range a.Config.Models {
@@ -349,31 +390,4 @@ func (a *App) syncCatalog(ctx context.Context, key string, test bool) ([]suggest
 		}
 	}
 	return out, nil
-}
-func (a *App) refresh(ctx context.Context) {
-	tick := time.NewTicker(6 * time.Hour)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-		a.mu.Lock()
-		ids := []string{}
-		for _, p := range a.Config.Providers {
-			if p.Enabled && p.Kind == "OpenRouter" {
-				for _, k := range a.Config.Keys {
-					if k.Provider == p.ID && k.Enabled && !a.Health["key/"+k.ID].Invalid {
-						ids = append(ids, k.ID)
-						break
-					}
-				}
-			}
-		}
-		a.mu.Unlock()
-		for _, id := range ids {
-			a.syncCatalog(ctx, id, false)
-		}
-	}
 }
