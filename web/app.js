@@ -83,7 +83,7 @@ function keyStatus(k){
 }
 function logs(limit){
   return table(['Time','Agent','Request → target','Key','Result','In / out','Latency','Cost'],state.Logs.slice(-limit).reverse().map(e=>[
-    h(time(e.At)),h(e.Agent),sub(e.Model,e.Target),h(e.Key),
+    h(time(e.At)),h(e.Agent),sub(e.Model,e.Target)+(e.Decision?'<small>'+h(e.Decision)+'</small>':''),h(e.Key),
     e.Status==='unresolved'?button('Reconcile','resolve '+e.ID):h(e.Status),
     e.Input+' / '+e.Output,e.MS+' ms',money(e.Cost)
   ]),'No requests recorded.')
@@ -169,7 +169,7 @@ function render(){
         sub(p.Source||'Unknown',time(p.At)),h(m.Blocked)||status(m.Enabled&&!expired,'Published',expired?'Expired':'Disabled'),latency,edit(page,i)]
     }),'Sync models from a provider key or add a listing manually.')
   }
-  if(page==='Routes')html+=table(['Alias','Priority order',''],config.Routes.map((r,i)=>[h(r.ID),h(r.Models.join(' → ')),edit(page,i)]),'Add a route after publishing models.')
+  if(page==='Routes')html+=table(['Alias','Routing','Model order',''],config.Routes.map((r,i)=>[h(r.ID),r.Smart?'Smart':'Ordered',h(r.Models.join(' → ')),edit(page,i)]),'Add a route after publishing models.')
   if(page==='Agents')html+=table(['Agent','Policy','Daily / monthly','State',''],config.Agents.map((u,i)=>[
     sub(u.ID,u.Default),h(u.Policy),money(u.Daily)+' / '+money(u.Monthly),status(u.Enabled,'Active','Revoked'),
     button('OpenCode','export '+i)+edit(page,i)+(u.Enabled?button('Revoke','revoke '+i,'danger'):'')
@@ -214,7 +214,7 @@ function edit(kind,index,seed={}){
     Providers:[['Kind','Preset',Object.keys(presets)],['Name','Display name'],['URL','HTTPS base URL','url'],['Enabled']],
     Keys:[['Name','Label'],['Secret',creating?'API key':'API key · leave blank to keep','password'],['Tier','Tier',['Free','Paid','Free + Paid']],['Priority','Priority · lower first','number'],['Group','Shared quota group'],['Enabled'],['Models','Allowed upstream IDs','list']],
     Models:[['Provider','Provider',providers],['Upstream','Exact upstream ID'],['Tier','Tier',['free','paid']],['Context','Context window','number'],['Output','Output limit','number'],['Until','Access expiry · optional','datetime-local'],['Chat'],['Responses'],['Tools'],['Stream'],['Vision'],['Enabled'],['Manual','I verified these USD rates and tier for this account','check'],['Price.Input','Input / million','number'],['Price.Cached','Cache / million','number'],['Price.Output','Output / million','number'],['Bands','Optional discounted rates · JSON array','bands']],
-    Routes:[['Models','Ordered public model IDs','list']],
+    Routes:[['Models','Ordered public model IDs','list'],['Smart','Smart routing · lightest to strongest within each tier','check']],
     Agents:[['Policy','Exhaustion policy',['free-only','free-first','paid-only']],['Default','Default model or route'],['Providers','Allowed provider IDs','list'],['Models','Allowed listing IDs','list'],['Daily','Daily USD','number'],['Monthly','Monthly USD','number'],['RPM','Requests / min','number'],['TPM','Token allowance / min','number'],['Concurrent','Concurrent calls','number'],['Output','Max output','number'],['Wait','Wait in seconds · 0–60','number'],['Enabled']]
   }
   const fields=[['ID','Stable ID · no spaces'],...schema[kind]]
@@ -222,7 +222,7 @@ function edit(kind,index,seed={}){
     Providers:'Check the endpoint against your account and region before adding credentials.',
     Keys:'Choose Paid only for keys with paid access. Separate upstream IDs with commas or leave blank for all models.',
     Models:'For OpenRouter automatic pricing, save disabled, sync on Providers, then enable. Other providers require verified rates. Only mark a listing free if usage cannot generate charges.',
-    Routes:'Use listing IDs separated by commas. Use a :free or :paid suffix to pin a tier.',
+    Routes:'Separate model IDs with commas. Use :free or :paid to pin a tier. Smart routes prefer the last model in each tier for images, high reasoning, requests ≥ 8 KiB or output requests ≥ 2,048 tokens. Free models still go first.',
     Agents:'Comma-separated allowlists. Blank permits all within the policy. Zero request limits are unlimited. Paid agents need both budgets. Disabling revokes the current key.'
   }
   const controls=fields.map(([key,label,type])=>{

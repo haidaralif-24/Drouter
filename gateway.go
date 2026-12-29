@@ -191,12 +191,33 @@ func parseRequest(r *http.Request) (request, error) {
 	return q, nil
 }
 
+// Use request metadata already available to the gateway. No classification calls.
+func (q request) complexity() string {
+	effort, _ := q.body["reasoning_effort"].(string)
+	if r, ok := q.body["reasoning"].(map[string]any); ok {
+		if e, ok := r["effort"].(string); ok {
+			effort = e
+		}
+	}
+	switch {
+	case q.vision:
+		return "vision"
+	case effort == "high" || effort == "xhigh":
+		return "reasoning"
+	case q.input >= 8192:
+		return "large request"
+	case q.output >= 2048:
+		return "long output"
+	}
+	return ""
+}
+
 func (q request) compatible(m Model) bool {
 	return (q.responses && m.Responses || !q.responses && m.Chat) && (!q.stream || m.Stream) && (!q.tools || m.Tools) && (!q.vision || m.Vision) && q.output <= m.Output && q.input+q.output <= m.Context
 }
 func pinID(agent, previous string) string { return digest(agent + " " + previous) }
 func (a *App) pick(q request, u Agent, tried map[string]bool) (choice, int64, int) {
-	list := a.catalog(u)[q.name]
+	list := a.catalogFor(u, q)[q.name]
 	if len(list) == 0 {
 		return choice{}, 0, 403
 	}
@@ -246,7 +267,7 @@ func (a *App) pick(q request, u Agent, tried map[string]bool) (choice, int64, in
 func (a *App) reserve(u Agent, v choice, q request) (Event, int) {
 	m := v.M
 	now := a.now().Unix()
-	e := Event{ID: token(), Agent: u.ID, Model: q.name, Target: m.ID, Key: v.K.ID, At: now, Status: "pending", Rate: m.Price}
+	e := Event{Decision: v.Decision, ID: token(), Agent: u.ID, Model: q.name, Target: m.ID, Key: v.K.ID, At: now, Status: "pending", Rate: m.Price}
 	if m.Tier == "paid" {
 		// Use the published maximum context for both input and output as
 		// appropriate. Account for cached rates that exceed normal input.

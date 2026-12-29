@@ -42,6 +42,7 @@ type Model struct {
 	Blocked                                                 string
 }
 type Route struct {
+	Smart  bool
 	ID     string
 	Models []string
 }
@@ -61,6 +62,7 @@ type Config struct {
 	Paused, AllowPaid bool
 }
 type Event struct {
+	Decision                              string
 	ID, Agent, Model, Target, Key, Status string
 	At, MS, Input, Cached, Output         int64
 	Cost                                  float64

@@ -2,6 +2,15 @@
 
 The gateway and distribution tooling are implemented. This is the shared verification record for the [acceptance criteria](SPEC.md#acceptance-criteria). Checked tasks have offline evidence. The owner will deploy to the VPS.
 
+## v0.2.0 · Personal gateway improvements
+
+Each phase has a Git checkpoint named `phase-N-v0.2.0`. Install the combined `v0.2.0` release once. The owner handles VPS deployment.
+
+- [x] **Phase 5 · AC-14** — Enable opt-in complexity routing within each permitted tier. Preserve fixed routes, pinned continuations and paid gates.
+- [ ] **Phase 6 · AC-15** — Compare attempts, errors, tokens, latency, spend and holds across models, providers and agents.
+- [ ] **Phase 7 · AC-16** — Display provider-reported balances and allowances without exposing keys or assuming unsupported providers are free.
+- [ ] **Phase 8 · AC-17** — Refresh available models and metadata automatically. Require review before publishing new listings.
+
 ## v0.1.3 · Credential transfer
 
 - [x] **AC-09** — Exercise selected-provider and all-provider downloads, copy, preview, skip and replace on two isolated installations in Chromium.

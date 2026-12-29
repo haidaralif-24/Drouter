@@ -155,12 +155,17 @@ func group(k Key) string {
 }
 
 type choice struct {
-	M Model
-	P Provider
-	K Key
+	Decision string
+	M        Model
+	P        Provider
+	K        Key
 }
 
 func (a *App) catalog(u Agent) map[string][]choice {
+	return a.catalogFor(u, request{})
+}
+
+func (a *App) catalogFor(u Agent, q request) map[string][]choice {
 	out := map[string][]choice{}
 	if !u.Enabled {
 		return out
@@ -178,17 +183,30 @@ func (a *App) catalog(u Agent) map[string][]choice {
 			if k.Provider != p.ID || !k.Enabled || a.Health["key/"+k.ID].Invalid || !has(k.Models, m.Upstream) || paid && !k.Paid || !paid && !k.Free {
 				continue
 			}
-			v := choice{m, p, k}
+			v := choice{M: m, P: p, K: k}
 			for _, id := range []string{m.ID, direct(p, m)} {
 				out[id] = append(out[id], v)
 			}
 		}
 	}
 	for _, r := range a.Config.Routes {
+		ids := r.Models
+		decision := ""
+		if r.Smart && q.name == r.ID {
+			decision = "Smart · routine"
+			if q.previous != "" {
+				decision = "Pinned continuation"
+			} else if reason := q.complexity(); reason != "" {
+				decision = "Smart · " + reason
+				ids = slices.Clone(ids)
+				slices.Reverse(ids)
+			}
+		}
 		for _, tier := range []string{"free", "paid"} {
-			for _, id := range r.Models {
+			for _, id := range ids {
 				for _, v := range out[id] {
 					if v.M.Tier == tier {
+						v.Decision = decision
 						out[r.ID] = append(out[r.ID], v)
 					}
 				}

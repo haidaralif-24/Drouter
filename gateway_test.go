@@ -50,7 +50,7 @@ func fixtures() Config {
 	paid.Price = Price{Input: 1, Cached: 0.1, Output: 2}
 	return Config{AllowPaid: true, Providers: []Provider{{"OR", "OpenRouter", "OpenRouter", "https://example.invalid/v1", true}},
 		Keys:   []Key{{ID: "a", Secret: "secret-one", Enabled: true, Provider: "OR", Free: true}, {ID: "b", Secret: "secret-two", Enabled: true, Provider: "OR", Free: true}, {ID: "p", Secret: "secret-paid", Enabled: true, Provider: "OR", Paid: true}},
-		Models: []Model{m, paid}, Routes: []Route{{"Auto", []string{paidID, freeID}}, {"Coding:free", []string{freeID}}},
+		Models: []Model{m, paid}, Routes: []Route{{ID: "Auto", Models: []string{paidID, freeID}}, {ID: "Coding:free", Models: []string{freeID}}},
 		Agents: []Agent{{ID: "bot", Enabled: true, Policy: "free-only"}, {ID: "dev", Enabled: true, Policy: "free-first", Daily: 0.02, Monthly: 1}}}
 }
 func setup(t *testing.T) (*App, map[string]string, string) {
