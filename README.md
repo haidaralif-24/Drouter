@@ -214,6 +214,8 @@ sh scripts/test-install.sh
 go build -trimpath -o drouter .
 ~~~
 
+For dashboard changes, also run `pnpm exec node --check web/app.js` and `pnpm exec node --test scripts/analytics.test.mjs` with Node 22.7+ and pnpm.
+
 ## Publish a release
 
 The [Release workflow](.github/workflows/release.yml) runs vet, the Go race suite and installer tests for pull requests and pushes to `main`. Only pushed stable tags of the form `vMAJOR.MINOR.PATCH` publish assets. The workflow names the release run after the tag and checks that both the installer and executable use that version. It uses GitHub's built-in token. It has no VPS credentials or deployment step.

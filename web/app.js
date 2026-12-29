@@ -1,4 +1,4 @@
-'use strict'
+import {summarize} from './analytics.mjs'
 const $ = selector => document.querySelector(selector)
 const dialog = $('dialog')
 const view = $('#view')
@@ -57,6 +57,7 @@ async function api(path,method='GET',body){
 async function refresh(){
   state=await api('state')
   config=state.Config
+  $('footer span').textContent='Drouter '+state.Version
   $('#login').hidden=true
   $('#shell').hidden=false
   render()
@@ -88,6 +89,21 @@ function logs(limit){
     e.Input+' / '+e.Output,e.MS+' ms',money(e.Cost)
   ]),'No requests recorded.')
 }
+let breakdown='Target',period=24
+function analytics(){
+  const label={Target:'Model',Provider:'Provider',Agent:'Agent'}
+  const rows=summarize(state.Logs,breakdown,period?Date.now()/1000-period*3600:0)
+  const latency=n=>n===null?'—':n.toLocaleString()+' ms'
+  const tabs=Object.entries(label).map(([key,name])=>button(name,'group '+key,key===breakdown?'selected':'')).join('')
+  const range=`<select id="period" aria-label="Analytics period">${[[24,'Last 24 hours'],[168,'Last 7 days'],[0,'All retained']].map(([n,title])=>
+    `<option value="${n}" ${n===period?'selected':''}>${title}</option>`).join('')}</select>`
+  return bar('Usage analytics','<div class="segments">'+tabs+'</div>'+range)+
+    table([label[breakdown],'Attempts','Failed','Input / out','Cached','Avg / P95','Spend','Held'],rows.map(r=>[
+      h(r.name),r.attempts,r.failed||'0',r.input.toLocaleString()+' / '+r.output.toLocaleString(),r.cached.toLocaleString(),
+      latency(r.mean)+' / '+latency(r.p95),money(r.spend),money(r.held)
+    ]),'No attempts in this period.')+
+    '<small class="note">Retained attempts only, including retries. Cached tokens are part of input. Spend includes estimates. Held funds are shown separately.</small>'
+}
 function overview(){
   const events=state.Logs
   const free=events.filter(e=>e.Rate.Input===0).length
@@ -101,12 +117,12 @@ function overview(){
     next?button('Add '+next.slice(0,-1).toLowerCase(),'edit '+next,'accent'):''
   return `<div class="tiles">${numbers.map(([k,n])=>`<article><small>${k}</small><b>${n}</b></article>`).join('')}</div>`+
     (next?`<div class="callout"><div><h2>Set up your gateway</h2><p>Connect a provider, add a key, publish a model and issue an agent key.</p></div>${setup}</div>`:'')+
-    bar('Provider health',button('Manage','go Providers'))+
+    analytics()+bar('Provider health',button('Manage','go Providers'))+
     table(['Provider','Status','Keys','Models','Recent average'],config.Providers.map((p,i)=>{
       const keys=config.Keys.filter(k=>k.Provider===p.ID)
       const ready=keys.filter(k=>keyHealth(k)==='Ready').length
       const models=config.Models.filter(m=>m.Provider===p.ID)
-      const hits=events.filter(e=>models.some(m=>m.ID===e.Target))
+      const hits=events.filter(e=>e.Provider===p.ID)
       return [button(p.Name||p.ID,'provider '+i),status(p.Enabled),ready+' / '+keys.length+' ready',models.length,hits.length?Math.round(hits.reduce((n,e)=>n+e.MS,0)/hits.length)+' ms':'—']
     }),'Connect your first cloud provider.')+bar('Latest activity',button('View all','go Logs'))+logs(6)
 }
@@ -176,6 +192,7 @@ function render(){
   ]),'Issue an agent key after configuring your models.')
   if(page==='Logs')html+=logs(500)
   view.innerHTML=html
+  if($('#period'))$('#period').onchange=e=>{period=Number(e.target.value);render()}
   if($('#search'))$('#search').oninput=e=>{
     for(const row of view.querySelectorAll('tbody tr'))row.hidden=!row.textContent.toLowerCase().includes(e.target.value.toLowerCase())
   }
@@ -365,6 +382,7 @@ async function act(action){
   const [verb,arg,index]=action.split(' ')
   const next=structuredClone(config)
   switch(verb){
+    case 'group':breakdown=arg;render();break
     case 'go':providerID='';page=arg;render();break
     case 'provider':providerID=config.Providers[arg].ID;page='Providers';render();break
     case 'downloadKeys':await exportCredentials();break

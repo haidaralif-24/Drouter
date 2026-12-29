@@ -267,7 +267,7 @@ func (a *App) pick(q request, u Agent, tried map[string]bool) (choice, int64, in
 func (a *App) reserve(u Agent, v choice, q request) (Event, int) {
 	m := v.M
 	now := a.now().Unix()
-	e := Event{Decision: v.Decision, ID: token(), Agent: u.ID, Model: q.name, Target: m.ID, Key: v.K.ID, At: now, Status: "pending", Rate: m.Price}
+	e := Event{Provider: v.P.ID, Decision: v.Decision, ID: token(), Agent: u.ID, Model: q.name, Target: m.ID, Key: v.K.ID, At: now, Status: "pending", Rate: m.Price}
 	if m.Tier == "paid" {
 		// Use the published maximum context for both input and output as
 		// appropriate. Account for cached rates that exceed normal input.
@@ -327,6 +327,10 @@ func (a *App) finish(e Event, v choice, res result, start time.Time) {
 	defer a.mu.Unlock()
 	e.MS = time.Since(start).Milliseconds()
 	e.Status = "unresolved"
+	e.Outcome = "failed"
+	if res.status == 200 && res.done {
+		e.Outcome = "completed"
+	}
 	h := "key/" + v.K.ID
 	if res.status == 401 && a.Config.key(v.K.ID).Secret == v.K.Secret {
 		a.Health[h] = Health{Invalid: true}

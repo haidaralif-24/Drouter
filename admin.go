@@ -51,7 +51,7 @@ func (a *App) admin() http.Handler {
 			for i := range c.Keys {
 				c.Keys[i].Secret = ""
 			}
-			send(w, 200, map[string]any{"Config": c, "Revision": a.Revision, "Health": a.Health, "Logs": a.Logs, "Spent": a.Spent, "Failed": a.failed})
+			send(w, 200, map[string]any{"Version": version, "Config": c, "Revision": a.Revision, "Health": a.Health, "Logs": a.Logs, "Spent": a.Spent, "Failed": a.failed})
 		case "GET /admin/export":
 			u := a.Config.agent(r.URL.Query().Get("agent"))
 			if u.ID == "" {

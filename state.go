@@ -62,6 +62,7 @@ type Config struct {
 	Paused, AllowPaid bool
 }
 type Event struct {
+	Provider, Outcome                     string
 	Decision                              string
 	ID, Agent, Model, Target, Key, Status string
 	At, MS, Input, Cached, Output         int64
