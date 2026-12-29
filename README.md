@@ -87,12 +87,26 @@ In a second terminal, run `sed -n 's/^DROUTER_ADMIN=//p' "$HOME/.config/drouter/
 
 ## Configure your first agent
 
-1. **Providers** — Add a preset or custom HTTPS endpoint. Check the base URL against your account. Alibaba defaults to Singapore. Add a key with a stable ID, select its allowed tiers and set a shared quota group for keys on the same quota. Lower priority numbers go first, with round robin for ties. Only one OpenRouter key may have Paid checked.
+1. **Providers** — Click **+ Add provider**, choose a preset or custom HTTPS endpoint and check the URL against your account and region. Alibaba defaults to Singapore. Save, open the provider card, then click **+ Add key**. Enter the API key, choose its tier and save. Repeat for each key.
 2. **Test and sync** — Test reads the catalog without sending prompts. A public catalog can succeed even when the key lacks inference access. Sync refreshes registered listings and lets you import a model. For providers without a compatible models endpoint, register the exact upstream ID manually.
 3. **Models** — Choose a stable public ID, actual context and output limits, protocols and capabilities. For automatic OpenRouter rates, save disabled, sync again using an eligible key, review the rate and enable. For other providers, verify rates and entitlements before checking the manual confirmation. Set expiry for temporary allowances. Never mark a trial free if it rolls into paid usage automatically.
 4. **Routes** — Optionally group listings by equivalent model version or task. Enter public listing IDs in priority order, separated by commas. A free and paid mix is allowed only on an alias without a tier suffix.
 5. **Agents** — Issue an agent key and copy it when shown. Provider and model allowlists accept comma-separated IDs. Empty lists allow all eligible entries. The model allowlist refers to individual listings behind routes. Disabling an agent revokes its key. Re-enabling issues a new one.
 6. **Overview and Logs** — Start with free-only. Enable paid traffic globally only after checking agent policies and budgets. Pause stops new dispatches. Logs show recent attempts, latency and accounting without saving prompts or response bodies.
+
+### Manage provider keys
+
+Open **Providers** and click a provider card to see only its keys. Each new key gets a suggested unique ID. You can change it before saving and edit the label later. **Edit** lets you change permissions, replace the secret, disable the key or delete it. Leave the secret blank when editing to keep the current value.
+
+| Tier | Eligible listings |
+|---|---|
+| Free (default) | Free only |
+| Paid | Paid only |
+| Free + Paid | Both tiers |
+
+For example, if only one OpenRouter key has paid access, set that key to **Paid** and leave the others on **Free**. Choose **Free + Paid** only if you also want that key in the free pool. Each provider can have multiple keys in any tier. The tier sets routing permissions. It does not grant upstream access or enable global paid traffic.
+
+Give keys that share a limit the same **Shared quota group**. Lower priority numbers go first, with round robin for ties. **Status** shows whether a key is ready, disabled, invalid or cooling down. Use **← All providers** to switch providers.
 
 ### Model import limits
 
@@ -188,15 +202,15 @@ go build -trimpath -o drouter .
 
 ## Publish a release
 
-The [Release workflow](.github/workflows/release.yml) runs vet, the Go race suite and installer tests for pull requests and pushes to `main`. Only pushed stable tags of the form `vMAJOR.MINOR.PATCH` publish assets. The workflow uses GitHub's built-in token. It has no VPS credentials or deployment step.
+The [Release workflow](.github/workflows/release.yml) runs vet, the Go race suite and installer tests for pull requests and pushes to `main`. Only pushed stable tags of the form `vMAJOR.MINOR.PATCH` publish assets. The workflow names the release run after the tag and checks that both the installer and executable use that version. It uses GitHub's built-in token. It has no VPS credentials or deployment step.
 
 1. Review the [specification](SPEC.md) and [plan](PLAN.md), update [CHANGELOG.md](CHANGELOG.md), merge the tested changes into `main` and confirm the [checks](https://github.com/haidaralif-24/Drouter/actions/workflows/release.yml) pass.
-2. From a clean checkout, choose an unused version. The example below uses `v0.1.2`.
+2. From a clean checkout, choose an unused version. The example below uses `v0.1.3`.
 
 ~~~sh
 git switch main
 git pull --ff-only origin main
-version=v0.1.2
+version=v0.1.3
 git tag -a "$version" -m "Drouter $version"
 git push origin "refs/tags/$version"
 ~~~
@@ -208,4 +222,4 @@ gh run list --workflow release.yml --limit 5
 gh release view "$version"
 ~~~
 
-Each release contains `drouter-linux-amd64`, `drouter-linux-arm64`, `drouter-darwin-amd64`, `drouter-darwin-arm64`, `install.sh`, `drouter.service` and `SHA256SUMS`. To test packaging locally without publishing, run `sh scripts/build-release.sh v0.1.2 ./release-check` with a new output directory.
+Each release contains `drouter-linux-amd64`, `drouter-linux-arm64`, `drouter-darwin-amd64`, `drouter-darwin-arm64`, `install.sh`, `drouter.service` and `SHA256SUMS`. To test packaging locally without publishing, run `sh scripts/build-release.sh v0.1.3 ./release-check` with a new output directory.

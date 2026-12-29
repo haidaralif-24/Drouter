@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.2
+
+### Changed
+
+- Open a provider card to manage its API keys. New keys have a suggested ID and default to Free. Existing keys retain their permissions and secrets without a migration.
+- Allow multiple paid OpenRouter keys. Paid requests still require global permission, agent authorization and available budgets. Before rolling back to v0.1.1, reduce paid access to at most one OpenRouter key so configuration edits will still save.
+- Show the version in release workflow runs and verify the installer version against the tag before publishing.
+
 ## v0.1.1
 
 ### Fixed

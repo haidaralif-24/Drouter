@@ -2,6 +2,12 @@
 
 The gateway and distribution tooling are implemented. This is the shared verification record for the [acceptance criteria](SPEC.md#acceptance-criteria). Checked tasks have offline evidence. The owner will deploy to the VPS.
 
+## v0.1.2 · Provider keys
+
+- [x] **AC-03** — Reproduce the second paid OpenRouter key rejection. Test free and paid rotation, provider isolation and free-only agent restrictions.
+- [x] **AC-09** — Verify provider cards, key creation, tier edits, sync and test selection, redaction and deletion with interleaved providers in Chromium on desktop and mobile layouts.
+- [x] **AC-11** — Display the release tag in the workflow run name and check the packaged installer and executable against the tag.
+
 ## v0.1.1 · Model import
 
 - [x] **AC-03** — Reproduce the zero output limit on the Flint fixture. Test advertised limits, fallback values, context bounds and preservation of an edited cap on sync.
@@ -11,7 +17,7 @@ The gateway and distribution tooling are implemented. This is the shared verific
 
 - [x] **AC-01** — Preserve the starter greeting with no arguments.
 - [x] **AC-02** — Verify distinct catalogs for two agents, guessed IDs, disabled agents, issued keys and revocation.
-- [x] **AC-03** — Model multiple keys, allowed tiers, shared quotas and the single paid-capable OpenRouter key. Test preset and custom catalog handling with simulated providers.
+- [x] **AC-03** — Model multiple keys, allowed tiers, shared quotas and an OpenRouter account with one paid-capable key. Test preset and custom catalog handling with simulated providers.
 - [x] **AC-04** — Resolve aliases, direct IDs and pooled routes. Reject ambiguous IDs, hidden models and conflicting tier suffixes.
 - [x] **AC-09** — Generate a static OpenCode configuration from agent permissions. Verify that hidden models and credentials stay out of the export.
 - [ ] Confirm live model selection in OpenCode v2.3.0 with the export and in a discovery-capable client. Confirm the public request ID survives a tool round trip.

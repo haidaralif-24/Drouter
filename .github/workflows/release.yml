@@ -1,4 +1,5 @@
 name: Release
+run-name: ${{ github.ref_type == 'tag' && format('Release Drouter {0}', github.ref_name) || format('Check Drouter · {0}', github.ref_name) }}
 
 on:
   push:
@@ -48,6 +49,7 @@ jobs:
           sh scripts/build-release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/release"
           cd "$RUNNER_TEMP/release"
           sha256sum --check SHA256SUMS
+          grep -Fxq "version=$GITHUB_REF_NAME" install.sh
           test "$(./drouter-linux-amd64 --version)" = "Drouter $GITHUB_REF_NAME"
       - name: Publish GitHub release
         env:

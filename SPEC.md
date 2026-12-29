@@ -12,7 +12,7 @@ A **provider** has a name, stable short name, base URL, enabled state and suppor
 
 A **provider key** belongs to one provider. Give it a label, allowed tiers, priority, enabled state and, where applicable, a shared quota group. A **model listing** maps an exact upstream ID to a provider, model version, tier, capabilities, context and output limits, price source and visibility. Two tiers are sufficient, `free` and `paid`. Use tags such as coding, reasoning, vision or fast for other distinctions.
 
-For the owner's OpenRouter account, only one key is eligible for paid traffic. Keep the others free-only. The owner may reserve the paid-capable key exclusively for paid traffic. Multiple eligible keys produce a single listing. Keys sharing an account or project quota respect the same cooldown where that limit applies. [OpenRouter documents the scope of its limits and key usage data](https://openrouter.ai/docs/api_reference/limits).
+Each provider, including OpenRouter, accepts multiple keys per tier without a fixed key count. New keys default to Free. Only keys explicitly marked Paid or Free + Paid may serve paid listings. For the owner's current OpenRouter account, grant paid permission only to the one key with paid access. Multiple eligible keys produce a single listing. Keys sharing an account or project quota respect the same cooldown where that limit applies. [OpenRouter documents the scope of its limits and key usage data](https://openrouter.ai/docs/api_reference/limits).
 
 An **agent** has a named profile and a revocable Drouter key. Store its provider, model and tier permissions, default route, exhaustion policy, budget and request limits. The eligible choices are the intersection of agent permissions, selected route, model capabilities, key permissions and remaining capacity. Enforce authorization on every request, including direct IDs and cached selections.
 
@@ -116,7 +116,7 @@ Use per-agent daily and monthly limits plus a global paid-traffic switch. Reserv
 | Page | Owner actions |
 | --- | --- |
 | Overview | Check provider health, latency, success rate, free share and spend. Pause traffic or disable paid calls. |
-| Providers | Add and test endpoints, manage masked keys, set quota groups and inspect cooldowns. |
+| Providers | Add an endpoint and select its card to manage only its keys. Set tiers and quota groups, inspect health, test access and sync models per key. |
 | Models | Sync, filter, compare equivalent offerings by price and latency, override rates and publish IDs. |
 | Routes | Build pools with ordered listings. Configure capabilities on Models. |
 | Agents | Issue or revoke keys, edit budgets and exhaustion policies, preview the agent's list and export client settings. |
@@ -134,13 +134,13 @@ A user install places one executable in `$HOME/.local/bin` by default. The optio
 
 - **AC-01** — With no arguments, print exactly one line containing `Hello, drouter!` and exit with status 0. Use `init` for secrets and `serve` for the gateway.
 - **AC-02** — A named agent sees only its permitted models through authenticated discovery. Revocation blocks listing and invocation, including cached or guessed IDs.
-- **AC-03** — Configure the five target providers and a custom endpoint, multiple keys, tier permissions and shared quotas. Only the designated OpenRouter key can serve a paid listing. Import provider output limits without overwriting saved limits during sync.
+- **AC-03** — Configure the five target providers and a custom endpoint, multiple keys, tier permissions and shared quotas. Rotate only between keys eligible for the requested provider and tier, including multiple paid OpenRouter keys. Import provider output limits without overwriting saved limits during sync.
 - **AC-04** — Resolve explicit, direct, pooled and virtual names without collisions. Changing a public ID cannot bypass a provider, model or tier restriction.
 - **AC-05** — Forward native Chat Completions and Responses requests with correct IDs, streaming and tool round trips. Reject incompatible calls and preserve stateful continuations.
 - **AC-06** — Demonstrate key rotation, bounded retries, durable cooldowns, shared exhaustion and per-agent stop, wait or authorized fallback. Never charge a free selection or replay partial output.
 - **AC-07** — Sync and compare provider-specific rates with manual overrides and history. Missing prices, expired allowances and price changes cannot create billable free routes.
 - **AC-08** — Concurrent paid attempts respect budgets, unresolved usage and emergency switches. Distinguish estimated costs from provider-confirmed charges.
-- **AC-09** — The owner can manage all six pages and export an agent-specific OpenCode configuration. Identify invalid model limits and missing protocols separately. Verify both discovery and static configuration paths with compatible clients.
+- **AC-09** — The owner can manage all six pages and export an agent-specific OpenCode configuration. Keep key creation and actions scoped to the selected provider. Identify invalid model limits and missing protocols separately. Verify both discovery and static configuration paths with compatible clients.
 - **AC-10** — A restart preserves configuration and accounting. Verify private administration, authenticated API access, secret protection, redacted logs and a minimal health response.
-- **AC-11** — Publish the reviewed public source to `origin/main`. Version tags trigger testing and release builds. Each executable reports its release tag with `--version`.
+- **AC-11** — Publish the reviewed public source to `origin/main`. Version tags trigger testing and release builds. Each executable reports its release tag with `--version`. Check the installer version against the same tag before publication.
 - **AC-12** — Install the correct architecture, reject missing or incorrect checksums before replacing a binary, preserve existing secrets and leave service activation to the owner.

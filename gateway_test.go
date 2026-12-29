@@ -113,10 +113,39 @@ func TestDiscoveryAuthorizationAndAdmin(t *testing.T) {
 	check(call(api, "GET", "/v1/models", keys["bot"], ""), 401)
 	check(call(api, "POST", chat, keys["bot"], req(freeID)), 401)
 }
+func TestProviderKeyTiers(t *testing.T) {
+	a, keys, _ := setup(t)
+	c := fixtures()
+	c.Agents[1].Daily = 1
+	c.Providers = append(c.Providers, Provider{ID: "other", URL: "https://other.invalid", Enabled: true})
+	c.Keys = append(c.Keys,
+		Key{ID: "other-key", Provider: "other", Secret: "other", Enabled: true, Free: true, Paid: true},
+		Key{ID: "p2", Provider: "OR", Secret: "second-paid", Enabled: true, Paid: true})
+	if _, err := a.configure(c); err != nil {
+		t.Fatal(err)
+	}
+	var used []string
+	a.client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+		used = append(used, r.Header.Get("Authorization"))
+		return reply(200, `{"usage":{"input_tokens":40,"output_tokens":10,"cost":0}}`)
+	})
+	api := a.api()
+	if w := call(api, "POST", chat, keys["bot"], req(paidID)); w.Code != 403 {
+		t.Fatalf("paid request from free-only agent returned %d", w.Code)
+	}
+	for _, id := range []string{paidID, freeID, paidID, freeID, paidID, freeID} {
+		if w := call(api, "POST", chat, keys["dev"], req(id)); w.Code != 200 {
+			t.Fatalf("%s returned %d: %s", id, w.Code, w.Body)
+		}
+	}
+	if strings.Join(used, ",") != "Bearer secret-paid,Bearer secret-one,Bearer second-paid,Bearer secret-two,Bearer secret-paid,Bearer secret-one" {
+		t.Fatalf("unexpected provider or tier rotation: %v", used)
+	}
+}
 func TestRejectAmbiguousConfig(t *testing.T) {
 	for _, change := range []func(*Config){
 		func(c *Config) { c.Routes[0].ID = freeID },
-		func(c *Config) { c.Keys[0].Paid = true },
+		func(c *Config) { c.Keys[0].Free = false },
 		func(c *Config) { c.Routes[1].Models = []string{paidID} },
 		func(c *Config) { c.Models[1].Upstream = c.Models[0].Upstream },
 		func(c *Config) { c.Agents[1].Daily = 0 },

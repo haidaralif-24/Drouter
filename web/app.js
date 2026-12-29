@@ -20,7 +20,7 @@ const iconPaths = {
 const pages = Object.keys(iconPaths)
 const descriptions = {
   Overview:'Recent traffic and spending across your gateway.',
-  Providers:'Connect cloud APIs and manage their credentials.',
+  Providers:'Select a provider to manage its API keys and sync models.',
   Models:'Published IDs and USD rates per million tokens. Automatic rates expire after 24 hours.',
   Routes:'Group equivalent versions or create a task alias. Order sets priority within each tier.',
   Agents:'Each agent has its own model list, limits and revocable key.',
@@ -31,7 +31,7 @@ const presets = {
   DeepSeek:'https://api.deepseek.com', Alibaba:'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
   NVIDIA:'https://integrate.api.nvidia.com/v1', Custom:''
 }
-let owner = '', state, config, page = 'Overview', noticeTimer
+let owner = '', state, config, page = 'Overview', providerID = '', noticeTimer
 const button = (label,action,style='') => `<button type="button" class="${style}" data-action="${h(action)}">${h(label)}</button>`
 const sub = (value,detail) => `${h(value)}<small>${h(detail)}</small>`
 const status = (flag,yes='Enabled',no='Disabled') => `<span class="${flag?'good':'muted'}">● ${h(flag?yes:no)}</span>`
@@ -66,14 +66,20 @@ function table(head,rows,empty='Nothing here yet.'){
   return `<div class="table"><table><thead><tr>${head.map(x=>`<th>${h(x)}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(row=>`<tr>${row.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
 }
-function keyStatus(k){
+function keyHealth(k){
   const key=state.Health['key/'+k.ID]
   const group=state.Health['group/'+k.Provider+'/'+k.Group]
   const until=group?.Until||key?.Until
-  if(!k.Enabled)return status(false)
-  if(key?.Invalid)return '<span class="warn">Invalid key</span>'
-  if(until>Date.now()/1000)return sub('Cooldown',time(until))
-  return status(true,'Ready')
+  if(!k.Enabled)return 'Disabled'
+  if(key?.Invalid)return 'Invalid key'
+  if(until>Date.now()/1000)return until
+  return 'Ready'
+}
+function keyStatus(k){
+  const health=keyHealth(k)
+  if(typeof health==='number')return sub('Cooldown',time(health))
+  if(health==='Invalid key')return '<span class="warn">Invalid key</span>'
+  return status(health==='Ready','Ready')
 }
 function logs(limit){
   return table(['Time','Agent','Request → target','Key','Result','In / out','Latency','Cost'],state.Logs.slice(-limit).reverse().map(e=>[
@@ -91,33 +97,66 @@ function overview(){
   const percent=n=>events.length?Math.round(n*100/events.length)+'%':'—'
   const numbers=[['Attempts',events.length],['Free traffic',percent(free)],['Success',percent(success)],['Today · UTC incl. holds',money(spend)]]
   const next=!config.Providers.length?'Providers':!config.Keys.length?'Keys':!config.Models.length?'Models':!config.Agents.length?'Agents':null
+  const setup=next==='Keys'?button('Choose provider','go Providers','accent'):
+    next?button('Add '+next.slice(0,-1).toLowerCase(),'edit '+next,'accent'):''
   return `<div class="tiles">${numbers.map(([k,n])=>`<article><small>${k}</small><b>${n}</b></article>`).join('')}</div>`+
-    (next?`<div class="callout"><div><h2>Set up your gateway</h2><p>Connect a provider, add a key, publish a model and issue an agent key.</p></div>${button('Add '+next.slice(0,-1).toLowerCase(),'edit '+next,'accent')}</div>`:'')+
+    (next?`<div class="callout"><div><h2>Set up your gateway</h2><p>Connect a provider, add a key, publish a model and issue an agent key.</p></div>${setup}</div>`:'')+
     bar('Provider health',button('Manage','go Providers'))+
-    table(['Provider','Status','Keys','Models','Recent average'],config.Providers.map(p=>{
+    table(['Provider','Status','Keys','Models','Recent average'],config.Providers.map((p,i)=>{
       const keys=config.Keys.filter(k=>k.Provider===p.ID)
+      const ready=keys.filter(k=>keyHealth(k)==='Ready').length
       const models=config.Models.filter(m=>m.Provider===p.ID)
       const hits=events.filter(e=>models.some(m=>m.ID===e.Target))
-      return [h(p.ID),status(p.Enabled),keys.map(k=>keyStatus(k)).join(' · ')||'—',models.length,hits.length?Math.round(hits.reduce((n,e)=>n+e.MS,0)/hits.length)+' ms':'—']
+      return [button(p.Name||p.ID,'provider '+i),status(p.Enabled),ready+' / '+keys.length+' ready',models.length,hits.length?Math.round(hits.reduce((n,e)=>n+e.MS,0)/hits.length)+' ms':'—']
     }),'Connect your first cloud provider.')+bar('Latest activity',button('View all','go Logs'))+logs(6)
+}
+function keyTier(k){
+  return k.Free?(k.Paid?'Free + Paid':'Free'):'Paid'
+}
+function providerCards(){
+  if(!config.Providers.length)return '<div class="empty">Add a provider to start.</div>'
+  return '<div class="providers">'+config.Providers.map((p,i)=>{
+    const keys=config.Keys.filter(k=>k.Provider===p.ID)
+    const count=keys.length
+    const both=keys.filter(k=>k.Free&&k.Paid).length
+    const free=keys.filter(k=>k.Free&&!k.Paid).length
+    return `<button type="button" class="provider" data-action="provider ${i}">
+      <span class="provider-name">${h(p.Name||p.ID)}<span aria-hidden="true">→</span></span>
+      <small>${h(p.ID)} · ${h(p.URL)}</small>
+      <span class="key-count">${count} API key${count===1?'':'s'}</span>
+      <span class="muted">${free} free · ${count-free-both} paid${both?' · '+both+' both':''}</span>
+      ${status(p.Enabled)}
+    </button>`
+  }).join('')+'</div>'
+}
+function providerDetails(index){
+  const p=config.Providers[index]
+  const rows=config.Keys.flatMap((k,i)=>k.Provider!==p.ID?[]:[[
+    sub(k.Name||k.ID,k.Name?k.ID:''),`<span class="tier ${k.Paid?'paid':''}">${keyTier(k)}</span>`,
+    h(k.Priority),h(k.Group||'—'),keyStatus(k),
+    button('Test','test '+i)+button('Sync models','sync '+i)+button('Edit','edit Keys '+i)
+  ]])
+  return `<div class="bar">${button('← All providers','go Providers')}${button('Edit provider','edit Providers '+index)}</div>
+    <div class="provider-details"><h1>${h(p.Name||p.ID)}</h1>${status(p.Enabled)}
+    <p>${h(p.ID)} · ${h(p.URL)}</p></div>`+
+    bar('API keys ('+rows.length+')',button('+ Add key','edit Keys','accent'))+
+    '<div class="provider-keys">'+table(['Label','Tier','Priority','Quota group','Status',''],rows,
+      'No API keys yet. Add a key and choose its tier.')+'</div>'
 }
 function render(){
   $('nav').innerHTML=pages.map(p=>`<button class="${p===page?'current':''}" data-action="go ${p}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="${iconPaths[p]}"/></svg>${p}</button>`).join('')
   $('#status').innerHTML=status(!config.Paused&&!state.Failed,'Gateway ready',state.Failed?'Storage error':'Paused')+'　 /　'+(config.AllowPaid?'Paid enabled':'Paid off')
-  let actions=page==='Overview'?button(config.Paused?'Resume':'Pause all','toggle Paused')+button(config.AllowPaid?'Disable paid':'Allow paid','toggle AllowPaid'):
+  if(page==='Providers'){
+    const index=config.Providers.findIndex(p=>p.ID===providerID)
+    if(index>=0){view.innerHTML=providerDetails(index);return}
+    providerID=''
+  }
+  const actions=page==='Overview'?button(config.Paused?'Resume':'Pause all','toggle Paused')+button(config.AllowPaid?'Disable paid':'Allow paid','toggle AllowPaid'):
     page==='Logs'?'':button('+ Add '+page.slice(0,-1).toLowerCase(),'edit '+page,'accent')
   const edit=(kind,i)=>button('Edit','edit '+kind+' '+i)
   let html=`<div class="bar"><div><h1>${page}</h1><p>${descriptions[page]}</p></div><div class="actions">${actions}</div></div>`
   if(page==='Overview') html+=overview()
-  if(page==='Providers'){
-    html+=table(['Name','Base URL','State',''],config.Providers.map((p,i)=>[
-      sub(p.Name||p.ID,p.Kind),h(p.URL),status(p.Enabled),edit(page,i)
-    ]),'Add a provider to start.')+bar('Provider keys',button('+ Add key','edit Keys'))+
-    table(['Label','Provider','Tier','Quota group','State',''],config.Keys.map((k,i)=>[
-      sub(k.Name||k.ID,k.ID),h(k.Provider),[k.Free?'Free':'',k.Paid?'Paid':''].filter(Boolean).join(' + '),h(k.Group||'—'),keyStatus(k),
-      button('Test','test '+i)+button('Sync models','sync '+i)+edit('Keys',i)
-    ]),'No credentials stored.')
-  }
+  if(page==='Providers')html+=providerCards()
   if(page==='Models'){
     html+='<input id="search" placeholder="Filter models or providers" aria-label="Filter models">'+table(
       ['Public ID','Provider','Tier','Input / cached / output','Source','Status','Avg latency',''],config.Models.map((m,i)=>{
@@ -159,11 +198,20 @@ async function save(next){
 
 function edit(kind,index,seed={}){
   const creating=index===undefined
-  const item=creating?{Enabled:true,Free:true,Chat:true,Stream:true, ...seed}:config[kind][index]
+  const item=creating?{Enabled:true,Free:true,Chat:true,Stream:true, ...seed}:{...config[kind][index]}
+  if(kind==='Keys'){
+    item.Tier=keyTier(item)
+    if(creating){
+      item.Provider=providerID
+      const ids=new Set(config.Keys.map(k=>k.ID))
+      let n=1
+      do{item.ID=providerID+'-'+String(n++).padStart(2,'0')}while(ids.has(item.ID))
+    }
+  }
   const providers=config.Providers.map(p=>p.ID)
   const schema={
     Providers:[['Kind','Preset',Object.keys(presets)],['Name','Display name'],['URL','HTTPS base URL','url'],['Enabled']],
-    Keys:[['Provider','Provider',providers],['Name','Label'],['Secret','API key · leave blank to keep','password'],['Group','Shared quota group'],['Priority','Priority · lower first','number'],['Models','Allowed upstream IDs','list'],['Free'],['Paid'],['Enabled']],
+    Keys:[['Name','Label'],['Secret',creating?'API key':'API key · leave blank to keep','password'],['Tier','Tier',['Free','Paid','Free + Paid']],['Priority','Priority · lower first','number'],['Group','Shared quota group'],['Enabled'],['Models','Allowed upstream IDs','list']],
     Models:[['Provider','Provider',providers],['Upstream','Exact upstream ID'],['Tier','Tier',['free','paid']],['Context','Context window','number'],['Output','Output limit','number'],['Until','Access expiry · optional','datetime-local'],['Chat'],['Responses'],['Tools'],['Stream'],['Vision'],['Enabled'],['Manual','I verified these USD rates and tier for this account','check'],['Price.Input','Input / million','number'],['Price.Cached','Cache / million','number'],['Price.Output','Output / million','number'],['Bands','Optional discounted rates · JSON array','bands']],
     Routes:[['Models','Ordered public model IDs','list']],
     Agents:[['Policy','Exhaustion policy',['free-only','free-first','paid-only']],['Default','Default model or route'],['Providers','Allowed provider IDs','list'],['Models','Allowed listing IDs','list'],['Daily','Daily USD','number'],['Monthly','Monthly USD','number'],['RPM','Requests / min','number'],['TPM','Token allowance / min','number'],['Concurrent','Concurrent calls','number'],['Output','Max output','number'],['Wait','Wait in seconds · 0–60','number'],['Enabled']]
@@ -171,7 +219,7 @@ function edit(kind,index,seed={}){
   const fields=[['ID','Stable ID · no spaces'],...schema[kind]]
   const hints={
     Providers:'Check the endpoint against your account and region before adding credentials.',
-    Keys:'Use separate labels for each credential. Lists are comma-separated. Blank allows all models.',
+    Keys:'Choose Paid only for keys with paid access. Separate upstream IDs with commas or leave blank for all models.',
     Models:'For OpenRouter automatic pricing, save disabled, sync on Providers, then enable. Other providers require verified rates. Only mark a listing free if usage cannot generate charges.',
     Routes:'Use listing IDs separated by commas. Use a :free or :paid suffix to pin a tier.',
     Agents:'Comma-separated allowlists. Blank permits all within the policy. Zero request limits are unlimited. Paid agents need both budgets. Disabling revokes the current key.'
@@ -186,9 +234,11 @@ function edit(kind,index,seed={}){
     return `<label class="${['list','password','url'].includes(type)?'wide':''}">${h(label)}
     <input name="${key}" type="${type==='list'?'text':type||'text'}" value="${h(val)}" ${key==='ID'?(creating?'required':'readonly'):''} ${type==='number'?'step="any" min="0"':''} autocomplete="off"></label>`
   }).join('')
-  show((creating?'Add ':'Edit ')+kind.slice(0,-1).toLowerCase(),`<p>${h(hints[kind])}</p><form id="edit"><div class="fields">${controls}</div>
+  const title=(creating?'Add ':'Edit ')+kind.slice(0,-1).toLowerCase()
+  show(kind==='Keys'?title+' · '+providerID:title,`<p>${h(hints[kind])}</p><form id="edit"><div class="fields">${controls}</div>
     <div class="actions"><button class="accent">Save</button>${creating?'':button('Delete','delete '+kind+' '+index,'danger')}</div></form>`)
   const form=$('#edit'), inputs=form.elements
+  if(kind==='Keys'&&creating)inputs.Secret.required=true
   if(kind==='Models'){
     const {Context,Output,Chat,Responses}=inputs
     for(const field of [Context,Output]){
@@ -226,6 +276,12 @@ function edit(kind,index,seed={}){
       if(key.startsWith('Price.')){record.Price??={};record.Price[key.split('.')[1]]=v}
       else record[key]=v
     }
+    if(kind==='Keys'){
+      record.Provider=item.Provider
+      record.Free=record.Tier==='Free'||record.Tier==='Free + Paid'
+      record.Paid=record.Tier==='Paid'||record.Tier==='Free + Paid'
+      delete record.Tier
+    }
     if(kind==='Models'&&record.Manual)record.Blocked=''
     if(creating)next[kind].push(record)
     else next[kind][index]=record
@@ -238,7 +294,8 @@ async function act(action){
   const [verb,arg,index]=action.split(' ')
   const next=structuredClone(config)
   switch(verb){
-    case 'go':page=arg;render();break
+    case 'go':providerID='';page=arg;render();break
+    case 'provider':providerID=config.Providers[arg].ID;page='Providers';render();break
     case 'close':dialog.close();break
     case 'copy':await navigator.clipboard.writeText($('textarea').value);notify('Copied');break
     case 'edit':edit(arg,index);break

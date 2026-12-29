@@ -65,19 +65,10 @@ func (c Config) validate() error {
 			return errors.New("use a unique provider ID and an HTTPS base URL without credentials or query")
 		}
 	}
-	paidOR := 0
 	for _, k := range c.Keys {
-		p := c.provider(k.Provider)
-		if !unique("key", k.ID) || p.ID == "" || k.Secret == "" || (!k.Free && !k.Paid) {
+		if !unique("key", k.ID) || c.provider(k.Provider).ID == "" || k.Secret == "" || (!k.Free && !k.Paid) {
 			return errors.New("each key needs a unique ID, provider, secret and allowed tier")
 		}
-		u, _ := url.Parse(p.URL)
-		if k.Paid && (p.Kind == "OpenRouter" || strings.EqualFold(u.Hostname(), "openrouter.ai")) {
-			paidOR++
-		}
-	}
-	if paidOR > 1 {
-		return errors.New("only one OpenRouter key may serve paid traffic")
 	}
 	for _, m := range c.Models {
 		p := c.provider(m.Provider)
