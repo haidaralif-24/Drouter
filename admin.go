@@ -31,6 +31,15 @@ func (a *App) admin() http.Handler {
 			a.importCredentials(w, r)
 			return
 		}
+		if r.Method == "POST" && r.URL.Path == "/admin/balance" {
+			lines, err := a.balance(r.Context(), r.URL.Query().Get("key"))
+			if err != nil {
+				problem(w, 502, err.Error())
+				return
+			}
+			send(w, 200, lines)
+			return
+		}
 		if r.Method == "POST" && r.URL.Path == "/admin/sync" {
 			data, err := a.syncCatalog(r.Context(), r.URL.Query().Get("key"), r.URL.Query().Get("test") == "1")
 			if err != nil {

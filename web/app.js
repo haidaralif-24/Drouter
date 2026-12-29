@@ -150,7 +150,8 @@ function providerDetails(index){
   const rows=config.Keys.flatMap((k,i)=>k.Provider!==p.ID?[]:[[
     sub(k.Name||k.ID,k.Name?k.ID:''),`<span class="tier ${k.Paid?'paid':''}">${keyTier(k)}</span>`,
     h(k.Priority),h(k.Group||'—'),keyStatus(k),
-    button('Test','test '+i)+button('Sync models','sync '+i)+button('Edit','edit Keys '+i)
+    button('Test','test '+i)+button('Sync models','sync '+i)+
+    (['OpenRouter','DeepSeek','TokenHarbor'].includes(p.Kind)?button('Balance','balance '+i):'')+button('Edit','edit Keys '+i)
   ]])
   return `<div class="bar">${button('← All providers','go Providers')}<div class="actions">${button('Export credentials','downloadKeys')}${button('Edit provider','edit Providers '+index)}</div></div>
     <div class="provider-details"><h1>${h(p.Name||p.ID)}</h1>${status(p.Enabled)}
@@ -307,6 +308,32 @@ function edit(kind,index,seed={}){
   }
 }
 
+function monitorBalance(key){
+  show('Balance · '+key.ID,`<div class="transfer">
+    <p>Provider figures only. Account balances may be shared by multiple keys. Missing figures are unavailable for this key.</p>
+    <div id="balance" role="status"></div><small id="checked"></small>
+    <div><button id="check-balance">Refresh balance</button></div>
+  </div>`)
+  const results=$('#balance'),check=$('#check-balance'),checked=$('#checked')
+  let timer
+  const update=async()=>{
+    clearTimeout(timer)
+    check.disabled=true
+    results.textContent='Checking balance…'
+    checked.textContent=''
+    try{
+      const lines=await api('balance?key='+encodeURIComponent(key.ID),'POST')
+      results.innerHTML=table(['Available','Remaining'],lines.map(v=>[h(v.Label),h(v.Value.toLocaleString('en-US',{maximumFractionDigits:6})+' '+v.Unit)]))
+      checked.textContent='Checked '+new Date().toLocaleTimeString()+' · Updates every minute while open'
+      if(dialog.open&&results.isConnected)timer=setTimeout(update,60000)
+    }catch(e){results.textContent=e.message}
+    finally{check.disabled=false}
+  }
+  dialog.addEventListener('close',()=>clearTimeout(timer),{once:true})
+  check.onclick=update
+  update()
+}
+
 async function exportCredentials(){
   const scope=providerID
   const {Code,File}=await api('credentials/export'+(scope?'?provider='+encodeURIComponent(scope):''),'POST')
@@ -385,6 +412,7 @@ async function act(action){
     case 'group':breakdown=arg;render();break
     case 'go':providerID='';page=arg;render();break
     case 'provider':providerID=config.Providers[arg].ID;page='Providers';render();break
+    case 'balance':monitorBalance(config.Keys[arg]);break
     case 'downloadKeys':await exportCredentials();break
     case 'uploadKeys':importCredentials();break
     case 'close':dialog.close();break

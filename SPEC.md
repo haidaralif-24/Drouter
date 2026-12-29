@@ -153,3 +153,4 @@ A user install places one executable in `$HOME/.local/bin` by default. The optio
 - **AC-13** — Transfer provider keys between installations with independent master keys. Verify scoped exports, redacted previews, default preservation, explicit updates, restart persistence and safe rejection of invalid files, stale revisions and conflicts.
 - **AC-14** — Smart routes prefer stronger models for demanding requests, only within each eligible tier. Preserve direct selections, protocol checks, rotation, continuation pins and budgets. Show the decision in Logs.
 - **AC-15** — Aggregate retained attempts by provider, model or agent and time window. Track failures independently of billing. Separate estimated and settled spend from outstanding reservations. Never retain prompts for analytics.
+- **AC-16** — Show account, key and allowance figures separately. Use owner-only read requests to supported provider endpoints. Never infer spending authorization from a balance.
