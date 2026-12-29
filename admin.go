@@ -27,6 +27,10 @@ func (a *App) admin() http.Handler {
 			problem(w, 401, "invalid owner key")
 			return
 		}
+		if r.Method == "POST" && r.URL.Path == "/admin/credentials/import" {
+			a.importCredentials(w, r)
+			return
+		}
 		if r.Method == "POST" && r.URL.Path == "/admin/sync" {
 			data, err := a.syncCatalog(r.Context(), r.URL.Query().Get("key"), r.URL.Query().Get("test") == "1")
 			if err != nil {
@@ -39,6 +43,8 @@ func (a *App) admin() http.Handler {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		switch r.Method + " " + r.URL.Path {
+		case "POST /admin/credentials/export":
+			a.exportCredentials(w, r.URL.Query().Get("provider"))
 		case "GET /admin/state":
 			c := a.Config
 			c.Keys = slices.Clone(c.Keys)

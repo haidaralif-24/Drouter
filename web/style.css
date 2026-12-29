@@ -66,3 +66,17 @@ textarea{font:13px/1.5 monospace;resize:vertical}dialog button{margin:4px 0}
   .provider-keys td:last-child{display:flex;flex-wrap:wrap;gap:6px}
   .provider-keys button{margin:0}
 }
+.transfer{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.transfer b{color:var(--ink);overflow-wrap:anywhere}
+.transfer td{white-space:normal;overflow-wrap:anywhere;padding:10px 12px}
+.transfer #transfer-code{font:13px/1.6 ui-monospace,monospace}
+@media(max-width:560px){
+  .transfer table,.transfer tbody{display:block}
+  .transfer thead{display:none}
+  .transfer tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:12px}
+  .transfer tr+tr{border-top:1px solid var(--line)}
+  .transfer td{padding:0;border:0}
+  .transfer td:last-child{grid-area:1/2;text-align:right;color:var(--mint)}
+  .transfer td:nth-child(2):nth-last-child(2){grid-column:1/-1;color:var(--soft)}
+  .transfer td:nth-child(3):nth-last-child(2){text-align:right}
+}

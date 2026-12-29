@@ -16,6 +16,12 @@ Each provider, including OpenRouter, accepts multiple keys per tier without a fi
 
 An **agent** has a named profile and a revocable Drouter key. Store its provider, model and tier permissions, default route, exhaustion policy, budget and request limits. The eligible choices are the intersection of agent permissions, selected route, model capabilities, key permissions and remaining capacity. Enforce authorization on every request, including direct IDs and cached selections.
 
+### Provider credential transfer
+
+Owners may export all providers or one selected provider with its keys. The dashboard downloads an encrypted `.drouter` file and shows a separate, randomly generated 256-bit transfer code. Use AES-256-GCM with a random nonce and the version header as authenticated data. The transfer code is independent of both installations' master and owner keys. A file and its code can be reused. The payload contains only provider and key records.
+
+Import requires owner authentication. Validate the file and revision before applying anything. Show a redacted preview first. Add missing providers and keys, keep existing provider settings and replace matching keys only on explicit request. Reject provider endpoint or preset mismatches and attempts to move a key ID between providers. A repeated import with identical records makes no changes. Preserve local agent credentials, budgets, models, routes and accounting. Reset credential errors and response pins only for rotated secrets. The transfer is manual and never propagates deletions.
+
 ### Imported token limits
 
 Read `context_length` and `top_provider.max_completion_tokens` when creating an import suggestion. Cap the output suggestion at the context window. If the completion limit is missing or nonpositive, suggest up to 8,192 tokens when the context is known. Leave unknown fields blank for manual entry. The dashboard validates the two integer limits and the selected protocols before saving. The server validates those fields independently, including for disabled listings. Price refreshes preserve the owner's configured limits.
@@ -116,7 +122,7 @@ Use per-agent daily and monthly limits plus a global paid-traffic switch. Reserv
 | Page | Owner actions |
 | --- | --- |
 | Overview | Check provider health, latency, success rate, free share and spend. Pause traffic or disable paid calls. |
-| Providers | Add an endpoint and select its card to manage only its keys. Set tiers and quota groups, inspect health, test access and sync models per key. |
+| Providers | Add an endpoint and select its card to manage only its keys. Set tiers and quota groups, inspect health, test access and sync models per key. Export and import encrypted credentials. |
 | Models | Sync, filter, compare equivalent offerings by price and latency, override rates and publish IDs. |
 | Routes | Build pools with ordered listings. Configure capabilities on Models. |
 | Agents | Issue or revoke keys, edit budgets and exhaustion policies, preview the agent's list and export client settings. |
@@ -144,3 +150,4 @@ A user install places one executable in `$HOME/.local/bin` by default. The optio
 - **AC-10** — A restart preserves configuration and accounting. Verify private administration, authenticated API access, secret protection, redacted logs and a minimal health response.
 - **AC-11** — Publish the reviewed public source to `origin/main`. Version tags trigger testing and release builds. Each executable reports its release tag with `--version`. Check the installer version against the same tag before publication.
 - **AC-12** — Install the correct architecture, reject missing or incorrect checksums before replacing a binary, preserve existing secrets and leave service activation to the owner.
+- **AC-13** — Transfer provider keys between installations with independent master keys. Verify scoped exports, redacted previews, default preservation, explicit updates, restart persistence and safe rejection of invalid files, stale revisions and conflicts.

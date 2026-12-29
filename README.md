@@ -2,7 +2,7 @@
 
 Drouter gives your agents one OpenAI-compatible endpoint for multiple cloud providers. It pools keys, publishes a different model list for each agent and keeps paid traffic off until you enable it. The dashboard and gateway ship in one executable.
 
-[Releases](https://github.com/haidaralif-24/Drouter/releases) · [Install on a VPS](#install-on-a-linux-vps) · [Run locally](#run-locally) · [Configure an agent](#configure-your-first-agent) · [Upgrade](#upgrade-or-roll-back) · [Publish a release](#publish-a-release)
+[Releases](https://github.com/haidaralif-24/Drouter/releases) · [Install on a VPS](#install-on-a-linux-vps) · [Run locally](#run-locally) · [Configure an agent](#configure-your-first-agent) · [Transfer credentials](#transfer-provider-credentials) · [Upgrade](#upgrade-or-roll-back) · [Publish a release](#publish-a-release)
 
 | Interface | Address on the host | Access |
 | --- | --- | --- |
@@ -108,6 +108,20 @@ For example, if only one OpenRouter key has paid access, set that key to **Paid*
 
 Give keys that share a limit the same **Shared quota group**. Lower priority numbers go first, with round robin for ties. **Status** shows whether a key is ready, disabled, invalid or cooling down. Use **← All providers** to switch providers.
 
+### Transfer provider credentials
+
+If both devices connect to the same VPS, they already use the same provider keys. Use this manual transfer for two separate Drouter installations running v0.1.3 or later.
+
+1. On the source dashboard, open **Providers → Export credentials**. To export one provider, open its card first.
+2. **Copy code** and store it privately before closing the dialog. Click **Download file** to save the encrypted `.drouter` file. Every export has its own code.
+3. Transfer the file to the destination and send the code separately. Anyone with both can recover the provider API keys. The code remains valid for that file. If you lose it, export again from the source.
+4. On the destination dashboard, open **Providers → Import credentials**, choose the file, paste the transfer code and click **Preview changes**.
+5. Review each endpoint, incoming tier and action. Click **Apply changes** to save. Enabled keys can immediately serve existing eligible models. On a new installation, follow [Configure your first agent](#configure-your-first-agent) to set up models and agents.
+
+The file includes provider settings and API keys with their IDs, labels, permissions, priorities, quota groups, enabled states and model restrictions. Agent tokens, dashboard and master keys, model listings, routes, logs, budgets and global paid settings stay on their original installation.
+
+Existing providers keep their local settings. Matching key IDs keep their local values by default. To sync rotated secrets or permission changes, check **Replace matching keys and their permissions** before previewing. This replaces the entire matching key record. A provider ID with a different endpoint or preset, or a key ID assigned to another provider, blocks the import. Resolve the conflict first. Imports never delete keys. Repeat the transfer for later changes and remove or revoke obsolete keys separately on each installation.
+
 ### Model import limits
 
 OpenRouter imports fill **Output limit** from the provider's maximum completion tokens. When that value is missing and the context window is known, the form suggests 8,192 tokens or the context window, whichever is smaller. Verify the suggested limit against your provider. You can set a smaller cap, and syncing prices leaves your choice unchanged.
@@ -205,12 +219,12 @@ go build -trimpath -o drouter .
 The [Release workflow](.github/workflows/release.yml) runs vet, the Go race suite and installer tests for pull requests and pushes to `main`. Only pushed stable tags of the form `vMAJOR.MINOR.PATCH` publish assets. The workflow names the release run after the tag and checks that both the installer and executable use that version. It uses GitHub's built-in token. It has no VPS credentials or deployment step.
 
 1. Review the [specification](SPEC.md) and [plan](PLAN.md), update [CHANGELOG.md](CHANGELOG.md), merge the tested changes into `main` and confirm the [checks](https://github.com/haidaralif-24/Drouter/actions/workflows/release.yml) pass.
-2. From a clean checkout, choose an unused version. The example below uses `v0.1.3`.
+2. From a clean checkout, choose an unused version. The example below uses `v0.1.4`.
 
 ~~~sh
 git switch main
 git pull --ff-only origin main
-version=v0.1.3
+version=v0.1.4
 git tag -a "$version" -m "Drouter $version"
 git push origin "refs/tags/$version"
 ~~~
@@ -222,4 +236,4 @@ gh run list --workflow release.yml --limit 5
 gh release view "$version"
 ~~~
 
-Each release contains `drouter-linux-amd64`, `drouter-linux-arm64`, `drouter-darwin-amd64`, `drouter-darwin-arm64`, `install.sh`, `drouter.service` and `SHA256SUMS`. To test packaging locally without publishing, run `sh scripts/build-release.sh v0.1.3 ./release-check` with a new output directory.
+Each release contains `drouter-linux-amd64`, `drouter-linux-arm64`, `drouter-darwin-amd64`, `drouter-darwin-arm64`, `install.sh`, `drouter.service` and `SHA256SUMS`. To test packaging locally without publishing, run `sh scripts/build-release.sh v0.1.4 ./release-check` with a new output directory.

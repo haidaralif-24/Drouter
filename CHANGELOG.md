@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.3
+
+### Added
+
+- Export one provider or all providers and their API keys in an encrypted file with a separate transfer code.
+- Preview imports, keep local keys by default and optionally replace matching keys. Transfers leave models, agents, budgets and gateway settings on each installation unchanged.
+- Existing installations keep their current state format. Both dashboards need v0.1.3 or later to transfer credentials.
+
 ## v0.1.2
 
 ### Changed

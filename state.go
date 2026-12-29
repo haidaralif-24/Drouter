@@ -110,16 +110,20 @@ func token() string {
 }
 func digest(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(s))) }
 
+func newSeal(raw []byte) (cipher.AEAD, error) {
+	block, err := aes.NewCipher(raw)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCMWithRandomNonce(block)
+}
+
 func openApp(path, master, owner string) (*App, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(master)
 	if err != nil || len(raw) != 32 || len(owner) < 32 || master == owner {
 		return nil, errors.New("use separate DROUTER_MASTER and DROUTER_ADMIN secrets from drouter init")
 	}
-	block, err := aes.NewCipher(raw)
-	if err != nil {
-		return nil, err
-	}
-	seal, err := cipher.NewGCMWithRandomNonce(block)
+	seal, err := newSeal(raw)
 	if err != nil {
 		return nil, err
 	}

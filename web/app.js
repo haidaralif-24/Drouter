@@ -136,7 +136,7 @@ function providerDetails(index){
     h(k.Priority),h(k.Group||'—'),keyStatus(k),
     button('Test','test '+i)+button('Sync models','sync '+i)+button('Edit','edit Keys '+i)
   ]])
-  return `<div class="bar">${button('← All providers','go Providers')}${button('Edit provider','edit Providers '+index)}</div>
+  return `<div class="bar">${button('← All providers','go Providers')}<div class="actions">${button('Export credentials','downloadKeys')}${button('Edit provider','edit Providers '+index)}</div></div>
     <div class="provider-details"><h1>${h(p.Name||p.ID)}</h1>${status(p.Enabled)}
     <p>${h(p.ID)} · ${h(p.URL)}</p></div>`+
     bar('API keys ('+rows.length+')',button('+ Add key','edit Keys','accent'))+
@@ -152,6 +152,7 @@ function render(){
     providerID=''
   }
   const actions=page==='Overview'?button(config.Paused?'Resume':'Pause all','toggle Paused')+button(config.AllowPaid?'Disable paid':'Allow paid','toggle AllowPaid'):
+    page==='Providers'?button('Import credentials','uploadKeys')+(config.Providers.length?button('Export credentials','downloadKeys'):'')+button('+ Add provider','edit Providers','accent'):
     page==='Logs'?'':button('+ Add '+page.slice(0,-1).toLowerCase(),'edit '+page,'accent')
   const edit=(kind,i)=>button('Edit','edit '+kind+' '+i)
   let html=`<div class="bar"><div><h1>${page}</h1><p>${descriptions[page]}</p></div><div class="actions">${actions}</div></div>`
@@ -289,6 +290,76 @@ function edit(kind,index,seed={}){
   }
 }
 
+async function exportCredentials(){
+  const scope=providerID
+  const {Code,File}=await api('credentials/export'+(scope?'?provider='+encodeURIComponent(scope):''),'POST')
+  show('Export credentials',`<div class="transfer">
+    <p>The encrypted file contains provider settings and API keys for <b>${h(scope||'all providers')}</b>. Anyone with the file and transfer code can use those keys.</p>
+    <label>Transfer code<textarea rows="2" id="transfer-code" readonly spellcheck="false">${h(Code)}</textarea></label>
+    <p>Save the code before closing. Send it separately from the file. On the other device, open Providers → Import credentials.</p>
+    <div class="actions"><button id="copy-code">Copy code</button><button id="download" class="accent">Download file</button></div>
+  </div>`)
+  $('#copy-code').onclick=async ()=>{
+    try{await navigator.clipboard.writeText(Code);notify('Transfer code copied')}
+    catch{$('#transfer-code').select();notify('Copy the selected code manually')}
+  }
+  $('#download').onclick=()=>{
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(new Blob([File],{type:'application/octet-stream'}))
+    link.download='drouter-credentials-'+new Date().toISOString().slice(0,10)+'.drouter'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  }
+}
+function importCredentials(){
+  show('Import credentials',`<form id="transfer" class="transfer">
+    <p>Choose an encrypted export from a Drouter installation you trust. Review the changes before saving.</p>
+    <label>Credentials file<input type="file" name="file" accept=".drouter" required></label>
+    <label>Transfer code<input type="password" name="code" autocomplete="off" required></label>
+    <label class="check"><input type="checkbox" name="replace">Replace matching keys and their permissions</label>
+    <p>By default, existing keys are kept. Local providers and keys are never deleted.</p>
+    <div><button class="accent">Preview changes</button></div>
+  </form><div id="review" class="transfer" hidden></div>`)
+  const form=$('#transfer'),review=$('#review')
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    const {file,code,replace}=form.elements
+    const selected=file.files[0]
+    if(selected.size>6*1024*1024){notify('Select a credentials file smaller than 6 MB');return}
+    const submit=form.querySelector('button')
+    submit.disabled=true
+    try{
+      const request={Code:code.value.trim(),Replace:replace.checked,Revision:state.Revision,File:(await selected.text()).trim()}
+      const data=await api('credentials/import','POST',request)
+      if(!form.isConnected||!dialog.open)return
+      $('#notice').hidden=true
+      form.hidden=true
+      review.hidden=false
+      review.innerHTML='<h3>Review changes</h3>'+
+        table(['Provider','Endpoint','Action'],data.Providers.map(p=>[
+          h(p.ID),h(p.URL),config.Providers.some(v=>v.ID===p.ID)?'Keep local':'Add'
+        ]))+
+        table(['Key','Incoming tier','Status','Action'],data.Keys.map(k=>[
+          sub(k.ID,k.Provider),keyTier(k),status(k.Enabled),h(k.Action)
+        ]),'No keys in this file.')+
+        (data.Changed?'<p>Enabled keys may immediately serve eligible models. Check the endpoints and tiers before importing.</p>':'<p>No changes to apply.</p>')+
+        '<div class="actions"><button id="back">Back</button>'+(data.Changed?'<button id="apply" class="accent">Apply changes</button>':'')+'</div>'
+      const back=$('#back'),apply=$('#apply')
+      back.onclick=()=>{review.replaceChildren();review.hidden=true;form.hidden=false}
+      if(apply)apply.onclick=async ()=>{
+        back.disabled=apply.disabled=true
+        try{
+          await api('credentials/import','POST',{...request,Apply:true})
+          if(review.isConnected)dialog.close()
+          await refresh()
+          notify('Credentials imported')
+        }catch(err){back.disabled=apply.disabled=false;notify(err.message)}
+      }
+    }catch(err){notify(err.message)}
+    finally{submit.disabled=false}
+  }
+}
+
 let discovered=[],source
 async function act(action){
   const [verb,arg,index]=action.split(' ')
@@ -296,6 +367,8 @@ async function act(action){
   switch(verb){
     case 'go':providerID='';page=arg;render();break
     case 'provider':providerID=config.Providers[arg].ID;page='Providers';render();break
+    case 'downloadKeys':await exportCredentials();break
+    case 'uploadKeys':importCredentials();break
     case 'close':dialog.close();break
     case 'copy':await navigator.clipboard.writeText($('textarea').value);notify('Copied');break
     case 'edit':edit(arg,index);break

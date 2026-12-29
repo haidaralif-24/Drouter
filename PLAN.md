@@ -2,6 +2,12 @@
 
 The gateway and distribution tooling are implemented. This is the shared verification record for the [acceptance criteria](SPEC.md#acceptance-criteria). Checked tasks have offline evidence. The owner will deploy to the VPS.
 
+## v0.1.3 · Credential transfer
+
+- [x] **AC-09** — Exercise selected-provider and all-provider downloads, copy, preview, skip and replace on two isolated installations in Chromium.
+- [x] **AC-10** — Confirm owner isolation, redaction, independent master keys, persistence and preservation of local agent access and spending.
+- [x] **AC-13** — Test encrypted transfer, duplicate and rotated keys, conflicts, invalid files, wrong codes and stale revisions in [credentials_test.go](credentials_test.go).
+
 ## v0.1.2 · Provider keys
 
 - [x] **AC-03** — Reproduce the second paid OpenRouter key rejection. Test free and paid rotation, provider isolation and free-only agent restrictions.

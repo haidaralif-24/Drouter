@@ -18,3 +18,5 @@ __pycache__/
 dtemplate.json
 /release-check/
 /credentials
+
+*.drouter
