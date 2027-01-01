@@ -273,3 +273,7 @@ gh release view "$version"
 ~~~
 
 Each release contains `drouter-linux-amd64`, `drouter-linux-arm64`, `drouter-darwin-amd64`, `drouter-darwin-arm64`, `install.sh`, `drouter.service` and `SHA256SUMS`. To test packaging locally without publishing, run `sh scripts/build-release.sh v0.2.1 ./release-check` with a new output directory.
+
+## License
+
+[MIT License](LICENSE)

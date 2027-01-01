@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Licensed Drouter under the [MIT License](LICENSE).
+
 ## v0.2.0
 
 ### Added
